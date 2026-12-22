@@ -102,6 +102,14 @@ configuration that should be backed up to GitHub.
   `printer_data/config/printer.cfg`. Klipper's `SAVE_CONFIG` writes only to the
   main file and reports an included-value conflict if `[probe] z_offset` comes
   from the included toolhead config. `check-config.ps1` enforces this layout.
+- When a first layer is cancelled, check Moonraker's live
+  `configfile.settings.probe.z_offset`, `configfile.save_config_pending_items`
+  and `gcode_move.homing_origin[2]` before a retry. A live Z adjustment can
+  survive cancellation and homing. Negative adjustments bring the nozzle
+  closer. `Z_OFFSET_APPLY_PROBE` stages the saved probe offset minus the live
+  adjustment. Check the first extruding Z in the file separately. A 0.20 mm
+  first layer is already commanded by the slicer. Verify physical clearance
+  before saving any correction or retrying after nozzle contact.
 - For motion, heater, homing, probe, CAN, or MCU changes, explain the risk and
   ask the user to confirm the printer is physically safe to test.
 - Preserve recovered notes in `docs/recovered-local-notes/`; they are reference
