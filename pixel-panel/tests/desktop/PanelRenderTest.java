@@ -28,8 +28,100 @@ public class PanelRenderTest {
     Bitmap b = Bitmap.createBitmap(1580, 824, Bitmap.Config.ARGB_8888);
     view.draw(new Canvas(b));
     scan(view, name);
+    Assert.assertEquals(2, visibleTargets((ViewGroup) view, view, b));
+    if (java.util.Arrays.asList("heating", "paused", "Prepare", "idle", "long", "paused-camera", "filament", "warning", "cancelling", "move-warning", "More", "offline").contains(name)) {
+      pixel(view, name, false);
+      pixel(view, name, true);
+    }
     try (FileOutputStream out = new FileOutputStream(name + ".png")) {
       b.compress(Bitmap.CompressFormat.PNG, 100, out);
+    }
+  }
+
+  // Text can be scrolled outside its own bounds even when the measured width fits.
+  int visibleTargets(ViewGroup root, View v, Bitmap image) {
+    if ("heater-target".equals(v.getTag())) {
+      Rect r = new Rect(0, 0, v.getWidth(), v.getHeight());
+      root.offsetDescendantRectToMyCoords(v, r);
+      int ink = 0;
+      for (int y = r.top; y < r.bottom; y++)
+        for (int x = r.left; x < r.right; x++)
+          if (Color.red(image.getPixel(x, y)) > 100) ink++;
+      Assert.assertTrue("Blank target " + ((TextView) v).getText(), ink > 35);
+      return 1;
+    }
+    int count = 0;
+    if (v instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) v;
+      for (int i = 0; i < group.getChildCount(); i++)
+        count += visibleTargets(root, group.getChildAt(i), image);
+    }
+    return count;
+  }
+
+  // Measured 2424 x 1080 Pixel display, 420 dpi. The camera circle is illustrative.
+  // Check the full safe inset, not just the drawn lens. Stress a 24 dp gesture area.
+  void pixel(View view, String name, boolean reverse) throws Exception {
+    View decor = a.getWindow().getDecorView();
+    Insets cutout = Insets.of(reverse ? 0 : 132, 0, reverse ? 132 : 0, 0);
+    WindowInsets.Builder insets = new WindowInsets.Builder()
+        .setDisplayCutout(new DisplayCutout(cutout, null, null, null, null))
+        .setInsets(WindowInsets.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, 48));
+    for (int i = 0; i < 4; i++) {
+      insets.setRoundedCorner(i, new RoundedCorner(i, 106,
+          i == 0 || i == 3 ? 106 : 1741, i < 2 ? 106 : 717));
+    }
+    decor.dispatchApplyWindowInsets(insets.build());
+    Assert.assertEquals(reverse ? 106 : 132, decor.getPaddingLeft());
+    Assert.assertEquals(reverse ? 132 : 106, decor.getPaddingRight());
+    Assert.assertEquals(48, decor.getPaddingBottom());
+    float scale = 420f / 320;
+    int left = Math.round(decor.getPaddingLeft() * scale);
+    int width = (int) (2424 / scale) - decor.getPaddingLeft() - decor.getPaddingRight();
+    int height = (int) (1080 / scale) - decor.getPaddingBottom();
+    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+    view.layout(0, 0, width, height);
+    Bitmap frame = Bitmap.createBitmap(2424, 1080, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(frame);
+    Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    pen.setColor(PanelUi.BG);
+    c.drawRoundRect(0, 0, 2424, 1080, 138, 138, pen);
+    c.save();
+    c.translate(left, 0);
+    c.scale(scale, scale);
+    view.draw(c);
+    c.restore();
+    scan(view, name + " Pixel");
+    checkBounds(view, 0, 0, width, height);
+    decor.dispatchApplyWindowInsets(new WindowInsets.Builder().build());
+    pen.setColor(Color.BLACK);
+    c.drawCircle(reverse ? 2336 : 88, 540, 52, pen);
+    pen.setColor(0xff292b30);
+    pen.setStyle(Paint.Style.STROKE);
+    pen.setStrokeWidth(2);
+    c.drawCircle(reverse ? 2336 : 88, 540, 52, pen);
+    pen.setStyle(Paint.Style.FILL);
+    pen.setColor(0xffbbbbbb);
+    c.drawRoundRect(1070, 1044, 1354, 1054, 5, 5, pen);
+    try (FileOutputStream out = new FileOutputStream(name + (reverse ? "-right.png" : "-left.png"))) {
+      frame.compress(Bitmap.CompressFormat.PNG, 100, out);
+    }
+    frame.recycle();
+  }
+
+  void checkBounds(View v, int x, int y, int width, int height) {
+    if (v.getVisibility() != View.VISIBLE) return;
+    if (v.isClickable()) {
+      Assert.assertTrue("Unsafe touch bounds " + v, x >= 0 && y >= 0
+          && x + v.getWidth() <= width && y + v.getHeight() <= height);
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) v;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        View child = group.getChildAt(i);
+        checkBounds(child, x + child.getLeft(), y + child.getTop(), width, height);
+      }
     }
   }
 
@@ -38,6 +130,11 @@ public class PanelRenderTest {
     if (view instanceof ViewGroup) {
       ViewGroup g = (ViewGroup) view;
       for (int j = 0; j < g.getChildCount(); j++) scan(g.getChildAt(j), name);
+    }
+    if ("heater-target".equals(view.getTag())) {
+      TextView target = (TextView) view;
+      Assert.assertTrue(name + " hidden setpoint " + target.getText(),
+          target.getWidth() >= target.getPaint().measureText(target.getText().toString()));
     }
     // A persistent rounded background must belong to a control, not a group or label.
     if (!view.isClickable()
@@ -138,6 +235,10 @@ public class PanelRenderTest {
     a.obj("heater_bed").put("target", 100).put("temperature", 50);
     a.updateViews();
     render("heating");
+    a.tell("Response not confirmed. Check printer status before retrying.", PanelUi.DANGER);
+    a.updateViews();
+    render("warning");
+    a.notice = "";
     a.draggingHeater = "extruder";
     a.temperaturePreview = 300;
     a.updateViews();
@@ -179,9 +280,20 @@ public class PanelRenderTest {
       a.show(page, false);
       render(page);
     }
+    a.show("Prepare", false);
+    a.tell("Response not confirmed. Check printer status before retrying.", PanelUi.DANGER);
+    a.updateViews();
+    render("move-warning");
+    a.notice = "";
     a.prepareTab = "Filament";
     a.show("Prepare", false);
     render("filament");
+    a.filamentOperation = a.filamentWaiting = true;
+    a.tell("Heating the nozzle for a filament change", PanelUi.AMBER);
+    a.updateViews();
+    render("cancelling");
+    a.filamentOperation = a.filamentWaiting = false;
+    a.notice = "";
     a.prepareTab = "Bed setup";
     a.show("Prepare", false);
     render("calibration");
@@ -199,6 +311,43 @@ public class PanelRenderTest {
     Assert.assertTrue(matches.get(0).performClick());
     Assert.assertTrue(a.activeDialog.isShowing());
     renderSheet("editor");
+    for (int right : new int[] {132, 106}) {
+      WindowInsets insets = new WindowInsets.Builder()
+          .setInsets(WindowInsets.Type.systemBars(), Insets.of(238 - right, 0, right, 48)).build();
+      a.getWindow().getDecorView().dispatchApplyWindowInsets(insets);
+      WindowManager.LayoutParams params = a.activeDialog.getWindow().getAttributes();
+      Assert.assertEquals(right + a.p.dp(MainActivity.STATUS_WIDTH + MainActivity.GUTTER), params.x);
+      Assert.assertTrue(params.x + params.width <= a.getWindowManager().getCurrentWindowMetrics()
+          .getBounds().width() - (238 - right));
+    }
+    testWheel();
+  }
+
+  void testWheel() {
+    int[] taps = new int[5];
+    Button[] keys = new Button[5];
+    for (int i = 0; i < keys.length; i++) {
+      int slot = i;
+      keys[i] = a.p.quietButton("test", null, () -> taps[slot]++);
+    }
+    View pad = a.p.motionPad(keys[0], keys[1], keys[2], keys[3], keys[4]);
+    pad.layout(0, 0, 320, 320);
+    // Home to right, across a diagonal and on the separator itself must do nothing.
+    tap(pad, 215, 160, 232, 160);
+    tap(pad, 230, 100, 220, 90);
+    tap(pad, 222, 160, 222, 160);
+    Assert.assertArrayEquals(new int[5], taps);
+    tap(pad, 160, 160, 160, 160);
+    tap(pad, 260, 160, 260, 160);
+    Assert.assertArrayEquals(new int[] {0, 1, 0, 0, 1}, taps);
+  }
+
+  void tap(View pad, float x, float y, float endX, float endY) {
+    MotionEvent down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x, y, 0);
+    MotionEvent up = MotionEvent.obtain(0, 50, MotionEvent.ACTION_UP, endX, endY, 0);
+    if (pad.dispatchTouchEvent(down)) pad.dispatchTouchEvent(up);
+    down.recycle();
+    up.recycle();
   }
 
   void renderSheet(String name) throws Exception {

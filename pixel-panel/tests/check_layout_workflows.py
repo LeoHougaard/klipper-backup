@@ -76,11 +76,11 @@ def main():
         home = bounds(find(root,'Home axes'))
         nozzle = bounds(find(root,'Set nozzle temperature'))
         stop = bounds(find(root,'Emergency stop'))
-        assert nozzle[0] > home[2] and abs(nozzle[1]-nav[0][1]) <= 1
+        assert nozzle[0] > home[2] and abs(nozzle[1]-nav[1][1]) <= 1
         rail_x = nozzle[0]
         assert abs(stop[3]-nav[-1][3]) <= 1
         rail = [bounds(find(root, label)) for label in
-                ['Set nozzle temperature','Set bed temperature','Level','Connection details','Emergency stop']]
+                ['Connection details','Set nozzle temperature','Set bed temperature','Level','Emergency stop']]
         assert max(b[3]-b[1] for b in rail)-min(b[3]-b[1] for b in rail) <= 1
         assert all(abs((rail[i+1][1]-rail[i][3])-(nav[1][1]-nav[0][3])) <= 1 for i in range(4))
         assert home[3]-home[1] >= 126, home

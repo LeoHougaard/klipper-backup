@@ -9,7 +9,6 @@ from pathlib import Path
 import argparse
 import json
 import os
-import re
 import subprocess
 import time
 import uuid
@@ -46,9 +45,6 @@ def main():
         assert json.loads(get("/health")[1])["frame_age_ms"] == -1, "Start this test with the camera off"
         tap("Camera")
         root = snapshot()
-        toggle = next(n for n in root.iter("node") if n.get("text") == "Turn camera on" and n.get("enabled") == "true")
-        left, top, right, bottom = map(int, re.findall(r"\d+", toggle.get("bounds")))
-        stop_target = (str((left+right)//2), str((top+bottom)//2))
         tap("Turn camera on", root)
         for path in ("/health", "/camera/snapshot", "/printer/objects/query?webhooks"):
             try:
@@ -91,10 +87,8 @@ def main():
         else:
             raise AssertionError("Camera frame timestamp did not advance")
         print("PASS: device dashboard and advancing camera frames")
-        # Video can prevent UiAutomator's idle wait from completing. The native
-        # on/off button retains its measured target; use that fresh pre-stream
-        # geometry rather than consuming a stale accessibility XML file.
-        adb("shell", "input", "tap", *stop_target)
+        # The live preview has its own stop action beside the video.
+        tap("Turn camera off")
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             code, body = get("/health")

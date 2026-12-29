@@ -14,7 +14,7 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   positions show a dash. White highlights primary actions and the selected tab.
   Amber bars track heating toward the nozzle and bed targets. Level in the
   right rail refreshes the compensated heightmap. Tap the plate for its details;
-  Heat contains PLA/ABS presets and cooldown. Printing enlarges the model and
+  Preheat contains PLA/ABS presets and cooldown. Printing enlarges the model and
   exposes print speed.
   Load/Unload heat to the selected filament temperature, wait for thermal readiness,
   then run the macro once. Cancel heating stops the pending operation and restores
@@ -27,7 +27,7 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   A slim marker identifies the active tab. Thin lines separate the heater
   readings and filament controls. Files and
   Camera remain the single routes to their screens.
-- Home shows a static star field and isometric grid behind the latest or active
+- Home shows an isometric grid behind the latest or active
   plate. The contour effect uses the slicer thumbnail, so it cannot reveal
   hidden geometry. Without a thumbnail the panel draws an empty printer.
   Files and Print details keep the original image.
@@ -171,7 +171,12 @@ the native views with Robolectric on Android 15 at 790 × 412 dp. It uses
 synthetic data, checks button wrapping and 48 dp target bounds, and flags
 rounded backgrounds on passive groups and labels. It also opens the tuning
 and nozzle editors. The PNGs in `pixel-panel/.build/desktop/` are simulated
-views. This check does not exercise hardware, real insets, or service startup.
+views. The `-left` and `-right` images apply synthetic Android insets to the
+activity using the measured Pixel corner radii and camera clearance, plus a
+24 dp gesture area. The camera circle is illustrative. Tests also check for
+visible heater targets, safe touch bounds, jog cancellation across sectors
+and editor placement after the cutout changes sides. Hardware, device-reported
+insets and service startup still need a device test.
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
@@ -284,11 +289,10 @@ Close dismisses ordinary sheets. Numeric palettes offer common axis distances,
 feed rates and filament temperatures while retaining exact entry. The selected
 filament temperature is visible beside Home Load/Unload and survives app restart.
 
-Native color roles and geometry live in `PanelUi.java`: neutral backgrounds,
-muted mint accent, red E-stop and amber status. Cards have 12 dp insets, controls
-use a 6 dp radius and dialogs use 16 dp insets with an 8 dp radius. Page/dialog
-headings are 18 sp, ordinary actions 14 sp, and secondary captions 12 sp. Material
-Symbols Rounded are pinned native vector resources with their license under
+Native color roles and geometry live in `PanelUi.java`. White marks primary
+actions, amber indicates heating and pauses, and red identifies E-stop.
+Controls use an 8 dp radius. Dialogs have 16 dp insets and an 18 dp radius.
+Material Symbols Rounded are pinned native vector resources with their license under
 `third-party/material-symbols`. The browser Device interface has its own CSS.
 
 For a T3 Device panel session, use `device_open` and open the app with its returned

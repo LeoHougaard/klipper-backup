@@ -3,14 +3,12 @@ package dev.leo.voronpanel;
 import android.content.Context;
 import android.graphics.*;
 import android.view.View;
-import java.util.Random;
 
 /** Static model stage. No animation loop or work on printer status updates. */
 final class PlateView extends View {
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final RectF destination = new RectF();
   private final float dp = getResources().getDisplayMetrics().density;
-  private final Random stars = new Random();
   private Bitmap model;
   private Shader sky;
 
@@ -80,15 +78,6 @@ final class PlateView extends View {
     paint.setShader(sky);
     canvas.drawPaint(paint);
     paint.setShader(null);
-    stars.setSeed(42);
-    for (int i = 0; i < 145; i++) {
-      float x = stars.nextFloat() * w, y = stars.nextFloat() * h;
-      float r = stars.nextFloat();
-      paint.setColor(0x38ffffff);
-      if (r > .965f) canvas.drawCircle(x, y, 2 * dp, paint);
-      paint.setColor(Color.argb((int) (40 + 170 * r), 240, 245, 255));
-      canvas.drawCircle(x, y, dp * (.2f + .5f * r * r), paint);
-    }
     // Orthographic grid, independent of the real machine coordinates.
     float span = Math.min(w * .46f, h * .43f);
     canvas.save();
@@ -102,7 +91,7 @@ final class PlateView extends View {
     }
     canvas.restore();
     if (model != null) {
-      float scale = Math.min(w * .88f / model.getWidth(), h * .76f / model.getHeight());
+      float scale = Math.min(w * .79f / model.getWidth(), h * .67f / model.getHeight());
       float x = model.getWidth() * scale / 2, y = model.getHeight() * scale / 2;
       destination.set(w / 2 - x, h * .5f - y, w / 2 + x, h * .5f + y);
       paint.setColor(Color.WHITE);

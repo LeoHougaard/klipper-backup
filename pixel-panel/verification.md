@@ -1,5 +1,26 @@
 # Pixel panel verification
 
+## Desktop touchscreen review, 2026-12-29
+
+Five rounds of five independent critiques informed these changes.
+
+1. Differentiate navigation from XYZ homing and point jog arrows outwards.
+2. Give status a consistent position and reserve space for rounded corners,
+   camera clearance and mandatory gestures on either side.
+3. Restore visible target readings, group elapsed time with progress and
+   reposition open editors when insets change.
+4. Cancel ambiguous jog gestures, keep temperature actions accessible and
+   show job progress next to camera controls.
+5. Keep warnings from displacing Home controls, align edit indicators and
+   reserve room for filament cancellation.
+
+The Android 15 desktop test uses a simulated printer. It applies scaled
+Pixel 10 measurements (2424 × 1080, 420 dpi, 138 px corners, 173 px camera
+clearance) and a 24 dp bottom gesture area. The camera circle is illustrative.
+The test renders both orientations, checks touch bounds and samples pixels
+inside the heater targets. It exercises jog gestures using local counters.
+No phone, live printer, camera feed or network service was used in this run.
+
 ## Live printer connection after the UI loop
 
 Voron 0.3.10 is now installed on the actual Pixel 10, with its installed APK hash

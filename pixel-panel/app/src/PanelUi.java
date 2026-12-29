@@ -224,7 +224,7 @@ final class PanelUi {
     TextView label = text(title, 12, selected ? ACCENT : MUTED);
     label.setTextColor(ink(selected ? ACCENT : MUTED));
     label.setDuplicateParentStateEnabled(true);
-    label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    label.setTypeface(Typeface.create("sans-serif", selected ? Typeface.BOLD : Typeface.NORMAL));
     label.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(20));
     lp.topMargin = dp(2);
@@ -246,7 +246,8 @@ final class PanelUi {
       Icon mark = (Icon) button.getCompoundDrawables()[0];
       mark.setBounds(0, 0, dp(16), dp(16));
       mark.setInk(MUTED);
-      button.setCompoundDrawables(mark, null, null, null);
+      if ("edit".equals(icon)) button.setCompoundDrawables(null, null, mark, null);
+      else button.setCompoundDrawables(mark, null, null, null);
     }
     button.setTextSize(14);
     return button;
@@ -265,7 +266,7 @@ final class PanelUi {
         // Radial divisions coincide with the four touch sectors below.
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 4; i++) {
-          paint.setColor(getChildAt(i).isPressed() ? LINE : RAISED);
+          paint.setColor(getChildAt(i).isPressed() ? LINE : 0xff191c20);
           canvas.drawArc(x-radius, y-radius, x+radius, y+radius, -134 + i*90, 88, true, paint);
         }
         paint.setColor(BG);
@@ -274,8 +275,9 @@ final class PanelUi {
         canvas.drawCircle(x, y, hub, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1, dp(.7f)));
-        paint.setColor(LINE);
+        paint.setColor(ACCENT_LINE);
         canvas.drawCircle(x, y, hub, paint);
+        paint.setColor(LINE);
         canvas.drawCircle(x, y, radius, paint);
         canvas.save();
         for (int i = 0; i < 72; i++) {
@@ -288,27 +290,34 @@ final class PanelUi {
         canvas.restore();
       }
       @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
-      @Override public boolean onTouchEvent(MotionEvent event) {
+      View sector(MotionEvent event) {
         float x = event.getX()-getWidth()/2f, y = event.getY()-getHeight()/2f;
         float size = Math.min(getWidth(), getHeight()), distance = (float)Math.hypot(x,y);
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-          if (distance > size/2f) return false;
-          double angle = Math.toDegrees(Math.atan2(y,x));
-          int index = distance < size*.19f ? 4 : angle < -45 && angle >= -135 ? 0
-              : angle >= -45 && angle < 45 ? 1 : angle >= 45 && angle < 135 ? 2 : 3;
-          touchTarget = getChildAt(index);
-          touchX = event.getX(); touchY = event.getY();
-          if (touchTarget.isEnabled()) touchTarget.setPressed(true);
-        } else if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-          if (touchTarget != null && Math.hypot(event.getX()-touchX,event.getY()-touchY) > dp(24)) {
-            touchTarget.setPressed(false); touchTarget = null;
-          }
-        } else if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-          if (touchTarget != null) {
-            boolean click = touchTarget.isPressed() && event.getActionMasked() == MotionEvent.ACTION_UP;
-            touchTarget.setPressed(false);
-            if (click) touchTarget.performClick();
+        if (distance < size*.19f) return home;
+        // The drawn separators are deliberately inactive.
+        if (distance < size*.19f + dp(2) || distance > size/2f - dp(1)
+            || Math.abs(Math.abs(x)-Math.abs(y)) < dp(2)) return null;
+        return Math.abs(x) > Math.abs(y) ? (x > 0 ? right : left) : (y > 0 ? down : up);
+      }
+      @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+          touchTarget = sector(event);
+          if (touchTarget == null || !touchTarget.isEnabled()) {
             touchTarget = null;
+            return false;
+          }
+          touchX = event.getX(); touchY = event.getY();
+          touchTarget.setPressed(true);
+        } else if (touchTarget != null) {
+          boolean cancel = action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1
+              || touchTarget != sector(event) || !touchTarget.isEnabled()
+              || Math.hypot(event.getX()-touchX,event.getY()-touchY) > dp(24);
+          if (cancel || action == MotionEvent.ACTION_UP) {
+            View target = touchTarget;
+            touchTarget = null;
+            target.setPressed(false);
+            if (!cancel) target.performClick();
           }
         }
         invalidate();
@@ -327,7 +336,7 @@ final class PanelUi {
     };
     for (Button button : new Button[] {up, right, down, left, home}) {
       pad(button, 2, 2);
-      button.setTextSize(13);
+      button.setTextSize(button == home ? 10 : 12);
       button.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE),
           shape(Color.TRANSPARENT, 100), shape(Color.WHITE, 100)));
       wheel.addView(button, new FrameLayout.LayoutParams(dp(64), dp(64)));
@@ -360,7 +369,7 @@ final class PanelUi {
 
     @Override protected void onDraw(Canvas canvas) {
       Drawable[] icons = getCompoundDrawables();
-      Drawable icon = icons[0] != null ? icons[0] : icons[2] != null ? icons[2] : icons[1];
+      Drawable icon = icons[0] != null ? icons[0] : icons[2] != null ? icons[2] : icons[1] != null ? icons[1] : icons[3];
       android.text.Layout layout = getLayout();
       if (icon == null || layout == null) { super.onDraw(canvas); return; }
       // Center visible artwork and the native text layout, not its padded SVG
@@ -388,7 +397,11 @@ final class PanelUi {
       float cy = (getPaddingTop()+getHeight()-getPaddingBottom())/2f;
       float x, y, tx, ty;
       if (icons[0] != null || icons[2] != null) {
-        float start = cx-(ink.width()+gap+tw)/2f;
+        float width = ink.width()+gap+tw;
+        int align = Gravity.getAbsoluteGravity(getGravity(), getLayoutDirection())
+            & Gravity.HORIZONTAL_GRAVITY_MASK;
+        float start = align == Gravity.LEFT ? getPaddingLeft()
+            : align == Gravity.RIGHT ? getWidth()-getPaddingRight()-width : cx-width/2f;
         x = icons[0] != null ? start : start+tw+gap;
         y = cy-ink.height()/2f;
         tx = icons[0] != null ? start+ink.width()+gap : start;
@@ -398,6 +411,10 @@ final class PanelUi {
         y = cy-(ink.height()+gap+th)/2f;
         tx = cx-tw/2f;
         ty = y+ink.height()+gap-textTop;
+        if (icons[3] != null) {
+          ty = y - textTop;
+          y += th + gap;
+        }
       }
       canvas.save();
       canvas.translate(x-ink.left, y-ink.top);

@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
   final ArrayDeque<String> pageHistory = new ArrayDeque<>();
   boolean navigatingBack, emergencyShutdownObserved;
   Button emergencyButton, dialogClose;
-  int screenLeftInset, screenRightInset, screenTopInset, screenBottomInset;
+  int screenLeftInset, screenRightInset, screenTopInset, screenBottomInset, sheetWidthDp;
   double xyStep = 10, zStep = .1, extrudeStep = 5, paperStep = .025;
   double xySpeed = 20, zSpeed = 5, extrudeSpeed = 3;
   boolean calibrationRequested;
@@ -114,7 +114,8 @@ public final class MainActivity extends Activity {
         .getDecorView()
         .setOnApplyWindowInsetsListener((v, insets) -> {
           Insets safe =
-              insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+              insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                  | WindowInsets.Type.mandatorySystemGestures());
           // Reserve the full corner radius horizontally. This protects the
           // entire rectangular touch surface, without spending scarce height
           // on top/bottom padding in landscape. API 31 is our minimum.
@@ -132,12 +133,13 @@ public final class MainActivity extends Activity {
           screenLeftInset = left;
           screenRightInset = right;
           screenTopInset = safe.top;
-          screenBottomInset = safe.bottom;
+          screenBottomInset = Math.max(safe.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
           v.setPadding(
               left,
               safe.top,
               right,
-              Math.max(safe.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom));
+              screenBottomInset);
+          if (activeDialog != null) positionSheet(activeDialog);
           return insets;
         });
     show("Home");
@@ -360,9 +362,12 @@ public final class MainActivity extends Activity {
       show("Prepare");
       return;
     }
-    connection.setText("●  " + stateTitle() + "  ›");
+    boolean jobHeader = page.equals("Home") && ready() && activePrint() && urgentMessage.isEmpty();
+    String title = stateTitle();
+    connection.setTextSize(title.length() > 11 && !jobHeader ? 12 : 14);
+    connection.setText(jobHeader ? "Online  ›" : "●  " + title + "  ›");
     connection.setTextColor(
-        !urgentMessage.isEmpty()
+        jobHeader ? PanelUi.MUTED : !urgentMessage.isEmpty()
                 || fresh()
                     && (engine().equals("shutdown")
                         || engine().equals("error")
@@ -379,6 +384,7 @@ public final class MainActivity extends Activity {
         !urgentMessage.isEmpty() ? PanelUi.DANGER : commandBusy ? PanelUi.ACCENT : noticeColor);
     if (dialogFeedback != null) {
       dialogFeedback.setText(commandBusy ? actionLabel + "…" : dialogNotice);
+      dialogFeedback.setVisibility(dialogFeedback.length() == 0 ? View.GONE : View.VISIBLE);
       dialogFeedback.setTextColor(commandBusy ? PanelUi.ACCENT : noticeColor);
     }
     for (Runnable b : new ArrayList<>(bindings)) b.run();
@@ -524,13 +530,26 @@ public final class MainActivity extends Activity {
     workspace.setContentDescription("Screen: " + page);
     main.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
     feedback = p.text("", 12, PanelUi.MUTED);
+    feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     feedback.setMaxLines(2);
+    feedback.setEllipsize(TextUtils.TruncateAt.END);
     feedback.setPadding(0, p.dp(4), 0, 0);
     feedback.setVisibility(View.GONE);
     add(main, feedback, -2);
     root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
     LinearLayout statusRail = p.col();
     statusRail.setPadding(p.dp(GUTTER), 0, 0, 0);
+    connection = p.text("Connecting", 14, PanelUi.MUTED);
+    connection.setContentDescription("Connection details");
+    connection.setMaxLines(2);
+    connection.setGravity(Gravity.CENTER_VERTICAL);
+    connection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    connection.setPadding(p.dp(10), 0, p.dp(4), 0);
+    connection.setBackground(p.buttonBackground(4));
+    connection.setOnClickListener(v -> show("Connection"));
+    connection.setFocusable(true);
+    statusRail.addView(connection, new LinearLayout.LayoutParams(-1, 0, 1));
+    p.divider(statusRail, GUTTER, 10);
     addStatusHeater(statusRail, "Nozzle", "extruder");
     p.divider(statusRail, GUTTER, 10);
     addStatusHeater(statusRail, "Bed", "heater_bed");
@@ -551,21 +570,10 @@ public final class MainActivity extends Activity {
       }
     });
     statusRail.addView(tune, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.divider(statusRail, GUTTER, 10);
     TextView fast = p.text("FAST", 11, PanelUi.AMBER);
     fast.setGravity(Gravity.CENTER);
     bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
     add(statusRail, fast, 24);
-    connection = p.text("Connecting", 12, PanelUi.MUTED);
-    connection.setContentDescription("Connection details");
-    connection.setMaxLines(2);
-    connection.setGravity(Gravity.CENTER);
-    connection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    connection.setPadding(p.dp(4), 0, p.dp(4), 0);
-    connection.setBackground(p.buttonBackground(4));
-    connection.setOnClickListener(v -> show("Connection"));
-    connection.setFocusable(true);
-    statusRail.addView(connection, new LinearLayout.LayoutParams(-1, 0, 1));
     p.gap(statusRail, GUTTER);
     Button stop = button("E-stop", "stop", 2, this::emergencyStop);
     emergencyButton = stop;
@@ -615,14 +623,20 @@ public final class MainActivity extends Activity {
     TextView label = p.text(caption, 11, PanelUi.MUTED);
     label.setLetterSpacing(.09f);
     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    cell.addView(label);
-    p.gap(cell, 2);
+    LinearLayout heading = p.row();
+    heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView handle = p.text("↕", 17, PanelUi.MUTED);
+    handle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+    handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    heading.addView(handle, new LinearLayout.LayoutParams(p.dp(24), p.dp(20)));
+    add(cell, heading, 20);
     LinearLayout reading = p.row();
-    TextView actual = p.text("", 24, PanelUi.TEXT), target = p.text("", 12, PanelUi.MUTED);
+    TextView actual = p.text("", 24, PanelUi.TEXT), target = p.text("", 13, PanelUi.MUTED);
+    reading.setGravity(Gravity.TOP);
     actual.setLetterSpacing(-.035f);
     actual.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     actual.setSingleLine();
-    target.setSingleLine();
+    target.setMaxLines(1);
     reading.setBaselineAligned(true);
     bindText(actual, () -> temperature(heater));
     bindText(
@@ -636,9 +650,10 @@ public final class MainActivity extends Activity {
                   : n > 0 ? " / " + value(n, 0) + "°" : " / off"
               : " / —";
         });
-    reading.addView(actual);
-    reading.addView(target);
-    cell.addView(reading);
+    reading.addView(actual, new LinearLayout.LayoutParams(0, -2, 1));
+    target.setTag("heater-target");
+    reading.addView(target, new LinearLayout.LayoutParams(-2, -2));
+    cell.addView(reading, new LinearLayout.LayoutParams(-1, -2));
     ProgressBar heat = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     heat.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     heat.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(PanelUi.LINE));
@@ -653,7 +668,11 @@ public final class MainActivity extends Activity {
     bindings.add(() -> {
       boolean enabled = ready() && !manual() && !commandBusy;
       cell.setEnabled(enabled);
-      label.setText(enabled ? caption + " ↕" : caption);
+      boolean dragging = heater.equals(draggingHeater);
+      label.setTextColor(dragging ? PanelUi.AMBER : PanelUi.MUTED);
+      handle.setVisibility(enabled || dragging ? View.VISIBLE : View.INVISIBLE);
+      handle.setTextColor(dragging ? PanelUi.AMBER : PanelUi.MUTED);
+      target.setTypeface(Typeface.create(dragging ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
       double setpoint = finite(obj(heater), "target");
       double measured = finite(obj(heater), "temperature");
       boolean warm = fresh() && setpoint > 0 && setpoint > measured + 3;
@@ -932,7 +951,7 @@ public final class MainActivity extends Activity {
               : file == null ? "Latest file" : fileSummary(file, metadata.get(name));
         });
     p.gap(plate, GUTTER);
-    Button heat = button("Heat", "heat", 1, this::preheatSheet);
+    Button heat = button("Preheat", "heat", 0, this::preheatSheet);
     heat.setContentDescription("Temperature presets");
     gate(heat, () -> idle() && !manual());
     add(plate, heat, 48);
@@ -945,7 +964,7 @@ public final class MainActivity extends Activity {
     gate(load, () -> idle() && !manual() && capable("LOAD_FILAMENT"));
     gate(unload, () -> idle() && !manual() && capable("UNLOAD_FILAMENT"));
     LinearLayout filament = p.row();
-    Button material = p.parameterButton("", "heat", this::filamentTemperatureSheet);
+    Button material = p.parameterButton("", "edit", this::filamentTemperatureSheet);
     material.setContentDescription("Filament temperature");
     bindText(material, () -> filamentTemperature + "°");
     gate(material, () -> idle() && !manual());
@@ -972,12 +991,17 @@ public final class MainActivity extends Activity {
   }
 
   void plateStage(LinearLayout card, Supplier<String> filename) {
+    // Keep the motion pad and job buttons stationary during command feedback.
+    ((ViewGroup) feedback.getParent()).removeView(feedback);
+    feedback.setMaxLines(4);
+    p.pad(feedback, 14, 4);
+    add(card, feedback, -2);
     FrameLayout stage = new FrameLayout(this);
     PlateView plate = new PlateView(this);
     stage.addView(plate, new FrameLayout.LayoutParams(-1, -1));
     LinearLayout header = p.row();
     p.pad(header, 14, 0);
-    TextView mark = p.text("VORON", 14, PanelUi.TEXT);
+    TextView mark = p.text("VORON", 16, PanelUi.TEXT);
     mark.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
     mark.setLetterSpacing(.16f);
     header.addView(mark, new LinearLayout.LayoutParams(0, -2, 1));
@@ -985,6 +1009,7 @@ public final class MainActivity extends Activity {
     version.setTypeface(Typeface.MONOSPACE);
     header.addView(version);
     stage.addView(header, new FrameLayout.LayoutParams(-1, p.dp(38)));
+    bindings.add(() -> header.setVisibility(feedback.length() == 0 ? View.VISIBLE : View.GONE));
     card.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
     final Bitmap[] current = {null};
     bindings.add(() -> {
@@ -1086,23 +1111,36 @@ public final class MainActivity extends Activity {
     columns.addView(left, new LinearLayout.LayoutParams(0, -1, 1.25f));
     add(card, columns, -1);
     plateStage(model, () -> filename);
-    plateCaption(model, () -> "Print details", null);
+    plateCaption(model, () -> "Print details", () -> {
+      JSONObject meta = metadata.get(filename);
+      return meta == null ? "Stored G-code" : meta.optString("filament_type", "Stored G-code");
+    });
     LinearLayout info = plateInfo(filename);
     TextView name = (TextView) info.getChildAt(0);
-    name.setTextSize(20);
-    name.setLetterSpacing(-.025f);
-    name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    boolean paused = jobState().equals("paused");
+    TextView phase = p.label(paused ? "Print paused" : "Printing");
+    phase.setTextColor(paused ? PanelUi.AMBER : PanelUi.GOOD);
+    phase.setTextSize(16);
+    phase.setLetterSpacing(0);
+    add(left, phase, 24);
+    name.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+    name.setTextSize(18);
+    name.setLetterSpacing(-.015f);
+    name.setTypeface(Typeface.DEFAULT);
     name.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
     TextView material = (TextView) info.getChildAt(1);
-    material.setTextSize(13);
+    material.setVisibility(View.GONE);
     material.setSingleLine();
     material.setEllipsize(TextUtils.TruncateAt.END);
-    ((TextView) info.getChildAt(2)).setTextSize(14);
+    TextView elapsed = (TextView) info.getChildAt(2);
+    info.removeView(elapsed);
+    elapsed.setTextSize(13);
     left.setPadding(p.dp(8), p.dp(6), p.dp(4), 0);
     add(left, info, -2);
     p.gap(left, GUTTER);
     LinearLayout statsGroup = p.col();
     statsGroup.setGravity(Gravity.CENTER_VERTICAL);
+    add(statsGroup, elapsed, 22);
     LinearLayout stats = p.row();
     TextView percent = p.text("", 48, PanelUi.TEXT);
     percent.setLetterSpacing(-.045f);
@@ -1123,17 +1161,9 @@ public final class MainActivity extends Activity {
     bindText(speed, () -> "Speed " + value(finite(obj("gcode_move"), "speed_factor") * 100, 0) + "%");
     gate(speed, this::activePrint);
     left.addView(statsGroup, new LinearLayout.LayoutParams(-1, 0, 1));
-    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PanelUi.ACCENT));
-    bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(PanelUi.LINE));
-    // Opening a running job starts at its actual progress, never a fictitious 0%.
-    bar.setProgress((int) (progress() * 100));
-    bindings.add(() -> {
-      int target = (int) (progress() * 100);
-      if (bar.getProgress() != target) bar.setProgress(target, PanelUi.motionEnabled());
-    });
-    add(statsGroup, bar, 8);
-    p.gap(statsGroup, GUTTER);
+    add(statsGroup, printProgressBar(), 8);
+    speed.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    speed.setPaddingRelative(0, 0, 0, 0);
     statsGroup.addView(speed, new LinearLayout.LayoutParams(-1, p.dp(48)));
     p.gap(left, 12);
     Button pause =
@@ -1260,6 +1290,19 @@ public final class MainActivity extends Activity {
     return a == null ? Double.NaN : a.optDouble(2, Double.NaN);
   }
 
+  ProgressBar printProgressBar() {
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PanelUi.ACCENT));
+    bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(PanelUi.LINE));
+    // Opening a running job starts at its actual progress, never a fictitious 0%.
+    bar.setProgress((int) (progress() * 100));
+    bindings.add(() -> {
+      int target = (int) (progress() * 100);
+      if (bar.getProgress() != target) bar.setProgress(target, PanelUi.motionEnabled());
+    });
+    return bar;
+  }
+
   String remaining() {
     double seconds = finite(obj("print_stats"), "print_duration");
     if (!Double.isFinite(seconds)) return "Time unavailable";
@@ -1268,7 +1311,7 @@ public final class MainActivity extends Activity {
         info != null && info.optInt("total_layer") > 0
             ? " · Layer " + info.optInt("current_layer") + "/" + info.optInt("total_layer")
             : "";
-    if (jobState().equals("paused")) return "Paused · " + duration(seconds) + " elapsed";
+    if (jobState().equals("paused")) return duration(seconds) + " elapsed";
     double f = progress();
     return f > .02
         ? "~" + duration(seconds * (1 - f) / f) + " left" + layer
@@ -1322,7 +1365,11 @@ public final class MainActivity extends Activity {
           body,
           button("Restart Klipper", "refresh", 0, () -> recover(false)),
           button("Firmware restart", null, 0, () -> recover(true)));
-    else
+    else if (connecting()) {
+      Button waiting = button("Connecting…", "refresh", 0, () -> {});
+      waiting.setEnabled(false);
+      add(body, waiting, 48);
+    } else
       rowButtons(
           body,
           button(
@@ -1673,8 +1720,8 @@ public final class MainActivity extends Activity {
     parent.addView(motion, new LinearLayout.LayoutParams(-1, 0, 1));
     rowButtons(xy, axisPosition("X"), axisPosition("Y"));
     add(z, axisPosition("Z"), 48);
-    p.gap(xy, GUTTER);
-    p.gap(z, GUTTER);
+    p.gap(xy, 3);
+    p.gap(z, 3);
     Button north = p.quietButton("Y +", "up", () -> jog("Y", xyStep));
     Button east = p.quietButton("X +", "right", () -> jog("X", xyStep));
     Button south = p.quietButton("Y \u2212", "down", () -> jog("Y", -xyStep));
@@ -1683,13 +1730,17 @@ public final class MainActivity extends Activity {
       gate(jog, this::manualMotionAllowed);
       jog.setContentDescription(jog.getText());
       PanelUi.Icon icon = (PanelUi.Icon) jog.getCompoundDrawables()[0];
-      jog.setCompoundDrawables(null, icon, null, null);
-      jog.setCompoundDrawablePadding(p.dp(2));
+      icon.setBounds(0, 0, p.dp(18), p.dp(18));
+      jog.setCompoundDrawables(jog == west ? icon : null, jog == north ? icon : null,
+          jog == east ? icon : null, jog == south ? icon : null);
+      jog.setCompoundDrawablePadding(p.dp(4));
     }
-    Button home = p.quietButton("", "home", this::homeAxes);
+    Button home = p.quietButton("XYZ", "home", this::homeAxes);
     home.setContentDescription("Home axes");
     PanelUi.Icon homeIcon = (PanelUi.Icon) home.getCompoundDrawables()[0];
+    homeIcon.setBounds(0, 0, p.dp(18), p.dp(18));
     home.setCompoundDrawables(null, homeIcon, null, null);
+    home.setCompoundDrawablePadding(p.dp(2));
     home.setTextColor(PanelUi.ACCENT);
     homeIcon.setInk(PanelUi.ACCENT);
     gate(home, () -> idle() && !manual());
@@ -1699,12 +1750,12 @@ public final class MainActivity extends Activity {
     gate(up, this::manualMotionAllowed);
     gate(down, this::manualMotionAllowed);
     z.addView(up, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.gap(z, GUTTER);
+    p.gap(z, 3);
     add(z, motionDistanceButton("Z"), 48);
-    p.gap(z, GUTTER);
+    p.gap(z, 3);
     z.addView(down, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.gap(xy, GUTTER);
-    p.gap(z, GUTTER);
+    p.gap(xy, 3);
+    p.gap(z, 3);
     rowButtons(xy, motionDistanceButton("XY"), motionSpeedButton("XY"));
     add(z, motionSpeedButton("Z"), 48);
     Button retract = p.quietButton("Retract", "unload", () -> feed(-extrudeStep));
@@ -1735,7 +1786,7 @@ public final class MainActivity extends Activity {
       add(filament, motionSpeedButton("E"), 48);
     } else {
       p.divider(parent, GUTTER, 4);
-      rowButtons(filament, retract, motionDistanceButton("E"), feed, motionSpeedButton("E"));
+      rowButtons(filament, motionDistanceButton("E"), motionSpeedButton("E"), retract, feed);
       add(parent, filament, 48);
     }
   }
@@ -1770,7 +1821,7 @@ public final class MainActivity extends Activity {
   }
 
   Button motionSpeedButton(String axis) {
-    Button speed = p.parameterButton("", "speed", () -> motionSpeedSheet(axis));
+    Button speed = p.parameterButton("", "edit", () -> motionSpeedSheet(axis));
     speed.setTextSize(14);
     p.pad(speed, 2, 4);
     speed.setContentDescription(axis + " movement speed");
@@ -1794,7 +1845,7 @@ public final class MainActivity extends Activity {
 
   Button axisPosition(String axis) {
     int index = "XYZ".indexOf(axis);
-    Button position = p.parameterButton("", "edit", () -> {
+    Button position = p.parameterButton("", null, () -> {
       try {
         JSONObject t = obj("toolhead");
         numberSheet(axis + " position (mm)", t.getJSONArray("position").getDouble(index),
@@ -1812,10 +1863,12 @@ public final class MainActivity extends Activity {
       return axis + " " + (fresh() && homed(axis.toLowerCase(Locale.US)) && pos != null ? value(pos.optDouble(index, Double.NaN), axis.equals("Z") ? 2 : 1) : "—");
     });
     gate(position, () -> manualMotionAllowed() && homed(axis.toLowerCase(Locale.US)));
-    android.graphics.drawable.Drawable edit = position.getCompoundDrawables()[0];
+    position.setLetterSpacing(.015f);
+    PanelUi.Icon pencil = new PanelUi.Icon(this, "edit", PanelUi.MUTED);
+    pencil.setBounds(0, 0, p.dp(13), p.dp(13));
     bindings.add(() -> {
-      if (position.isEnabled() != (position.getCompoundDrawables()[0] != null))
-        position.setCompoundDrawables(position.isEnabled() ? edit : null, null, null, null);
+      if (position.isEnabled() != (position.getCompoundDrawables()[2] != null))
+        position.setCompoundDrawables(null, null, position.isEnabled() ? pencil : null, null);
     });
     return position;
   }
@@ -1903,7 +1956,11 @@ public final class MainActivity extends Activity {
   void filamentPage(LinearLayout body) {
     LinearLayout header = p.row();
     p.pad(header, PanelUi.CARD_INSET, 0);
-    header.addView(p.heading("Change filament"), new LinearLayout.LayoutParams(0, p.dp(48), 1));
+    TextView heading = p.heading("Change filament");
+    header.addView(heading, new LinearLayout.LayoutParams(0, p.dp(48), 1));
+    ((ViewGroup) feedback.getParent()).removeView(feedback);
+    header.addView(feedback, new LinearLayout.LayoutParams(0, p.dp(48), 1));
+    bindings.add(() -> heading.setVisibility(feedback.length() == 0 ? View.VISIBLE : View.GONE));
     header.addView(p.quietButton("Move", "back", () -> openPrepare("Move")),
         new LinearLayout.LayoutParams(p.dp(104), p.dp(48)));
     add(body, header, 48);
@@ -1912,7 +1969,9 @@ public final class MainActivity extends Activity {
     body.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout automatic = prepareCard(cols, true);
     LinearLayout manualFeed = prepareCard(cols, false);
-    add(automatic, p.text("Material", 14, PanelUi.MUTED), 26);
+    p.pad(automatic, 12, 6);
+    p.pad(manualFeed, 12, 6);
+    add(automatic, p.label("TARGET TEMPERATURE"), 26);
     Button selected = p.parameterButton("", "edit", this::filamentTemperatureSheet);
     selected.setTextSize(24);
     selected.setContentDescription("Filament temperature");
@@ -1946,6 +2005,7 @@ public final class MainActivity extends Activity {
     bindText(automaticHint, () -> filamentOperation || filamentReady() ? ""
         : "Heats automatically before moving filament");
     add(automatic, automaticHint, 24);
+    bindings.add(() -> automaticHint.setVisibility(automaticHint.length() == 0 ? View.GONE : View.VISIBLE));
     automatic.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
     Button cancel = button("Cancel heating", null, 0, () -> {
       filamentCancelled = true;
@@ -1964,19 +2024,27 @@ public final class MainActivity extends Activity {
     gate(resume, () -> ready() && jobState().equals("paused"));
     add(automatic, resume, 48);
 
-    add(manualFeed, p.text("Manual feed", 14, PanelUi.MUTED), 26);
+    add(manualFeed, p.label("MANUAL FEED"), 26);
     p.gap(manualFeed, 8);
     LinearLayout fine = p.col();
     Button feed = p.quietButton("", "load", () -> feed(extrudeStep)),
         retract = p.quietButton("", "unload", () -> feed(-extrudeStep));
+    for (Button action : new Button[] {retract, feed}) {
+      action.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+      action.setPaddingRelative(p.dp(18), 0, p.dp(4), 0);
+    }
     bindText(feed, () -> "Feed " + trimNumber(extrudeStep) + " mm");
     bindText(retract, () -> "Retract " + trimNumber(extrudeStep) + " mm");
     gate(feed, this::manualMotionAllowed);
     gate(retract, this::manualMotionAllowed);
+    for (Button setting : new Button[] {motionDistanceButton("E"), motionSpeedButton("E")}) {
+      setting.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+      setting.setPaddingRelative(0, 0, p.dp(18), 0);
+      add(fine, setting, 48);
+    }
+    p.divider(fine, 8, 6);
     fine.addView(retract, new LinearLayout.LayoutParams(-1, 0, 1));
-    add(fine, motionDistanceButton("E"), 48);
     fine.addView(feed, new LinearLayout.LayoutParams(-1, 0, 1));
-    add(fine, motionSpeedButton("E"), 48);
     manualFeed.addView(fine, new LinearLayout.LayoutParams(-1, 0, 1));
     p.gap(manualFeed, 8);
     Button warm = prepareButton("Heat nozzle", "heat", 0,
@@ -2417,6 +2485,20 @@ public final class MainActivity extends Activity {
     return sheet(title, 560);
   }
 
+  void positionSheet(Dialog dialog) {
+    Window window = dialog.getWindow();
+    WindowManager.LayoutParams params = window.getAttributes();
+    int available = getWindowManager().getCurrentWindowMetrics().getBounds().width()
+        - screenLeftInset - screenRightInset - p.dp(68 + STATUS_WIDTH + GUTTER * 2);
+    params.width = Math.min(p.dp(sheetWidthDp), Math.max(1, available));
+    params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+    params.gravity = Gravity.TOP | Gravity.RIGHT;
+    params.x = screenRightInset + p.dp(STATUS_WIDTH + GUTTER);
+    params.y = screenTopInset + p.dp(GUTTER);
+    window.setAttributes(params);
+    window.getDecorView().requestLayout();
+  }
+
   LinearLayout sheet(String title, int widthDp) {
     if (activeDialog != null) {
       // Replacing an editor must not leave its previous window fading over it.
@@ -2425,7 +2507,17 @@ public final class MainActivity extends Activity {
     }
     dialogBindings.clear();
     Dialog d = new Dialog(this);
-    LinearLayout frame = p.panel();
+    // Let the weighted scroll region yield to the actual header, footer and feedback.
+    LinearLayout frame = new LinearLayout(this) {
+      @Override protected void onMeasure(int width, int height) {
+        int cap = Math.max(1, getWindowManager().getCurrentWindowMetrics().getBounds().height()
+            - screenTopInset - screenBottomInset - p.dp(2 * GUTTER));
+        if (MeasureSpec.getMode(height) != MeasureSpec.UNSPECIFIED)
+          cap = Math.min(cap, MeasureSpec.getSize(height));
+        super.onMeasure(width, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+      }
+    };
+    frame.setOrientation(LinearLayout.VERTICAL);
     p.pad(frame, PanelUi.SHEET_INSET, PanelUi.SHEET_INSET);
     LinearLayout header = p.row();
     header.addView(p.heading(title), new LinearLayout.LayoutParams(0, -2, 1));
@@ -2439,33 +2531,15 @@ public final class MainActivity extends Activity {
     footer.setVisibility(View.GONE);
     footer.setPadding(0, p.dp(8), 0, 0);
     dialogFooter = footer;
-    ScrollView scroll =
-        new ScrollView(this) {
-          @Override
-          protected void onMeasure(int width, int height) {
-            int cap =
-                Math.max(
-                    p.dp(80),
-                    getResources().getDisplayMetrics().heightPixels
-                        - screenTopInset
-                        - screenBottomInset
-                        - p.dp(120)
-                        - (footer.getVisibility() == View.GONE ? 0 : p.dp(56)));
-            int size =
-                View.MeasureSpec.getMode(height) == View.MeasureSpec.UNSPECIFIED
-                    ? cap
-                    : Math.min(View.MeasureSpec.getSize(height), cap);
-            super.onMeasure(
-                width, View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.AT_MOST));
-          }
-        };
+    ScrollView scroll = new ScrollView(this);
     scroll.setFillViewport(false);
     scroll.setVerticalFadingEdgeEnabled(true);
     scroll.setFadingEdgeLength(p.dp(12));
     scroll.addView(body);
-    frame.addView(scroll);
+    frame.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
     frame.addView(footer);
     dialogFeedback = p.text("", 13, PanelUi.MUTED);
+    dialogFeedback.setVisibility(View.GONE);
     dialogFeedback.setMaxLines(2);
     dialogFeedback.setEllipsize(TextUtils.TruncateAt.END);
     dialogNotice = "";
@@ -2476,20 +2550,12 @@ public final class MainActivity extends Activity {
     android.graphics.drawable.GradientDrawable sheet = p.shape(PanelUi.SURFACE, PanelUi.SHEET_RADIUS);
     sheet.setStroke(p.dp(1), PanelUi.EDGE);
     d.getWindow().setBackgroundDrawable(sheet);
-    d.getWindow()
-        .setLayout(
-            Math.min(
-                p.dp(widthDp),
-                getResources().getDisplayMetrics().widthPixels
-                    - screenLeftInset
-                    - screenRightInset
-                    - p.dp(68 + STATUS_WIDTH + GUTTER * 2)),
-            -2);
-    d.getWindow().setGravity(Gravity.TOP | Gravity.RIGHT);
-    WindowManager.LayoutParams placement = d.getWindow().getAttributes();
-    placement.x = screenRightInset + p.dp(STATUS_WIDTH + GUTTER);
-    placement.y = screenTopInset + p.dp(GUTTER);
-    d.getWindow().setAttributes(placement);
+    sheetWidthDp = widthDp;
+    // Position in the same full-window coordinate system as the main rails.
+    d.getWindow().getAttributes().layoutInDisplayCutoutMode =
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+    d.getWindow().getAttributes().setFitInsetsTypes(0);
+    positionSheet(d);
     d.getWindow().setWindowAnimations(PanelUi.motionEnabled()
         ? getResources().getIdentifier("PanelSheetMotion", "style", getPackageName()) : 0);
     d.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -2742,8 +2808,9 @@ public final class MainActivity extends Activity {
       apply.setText("Set " + value(target[0], 0) + "°");
       current.setText("Current " + temperature(heater) + " · Max " + (int) max + "°");
     });
+    dialogFooter.setVisibility(View.VISIBLE);
     rowButtons(
-        body,
+        dialogFooter,
         button(
             "Custom target",
             null,
@@ -3433,7 +3500,12 @@ public final class MainActivity extends Activity {
     cameraOverlay.setCompoundDrawables(null, lens, null, null);
     cameraOverlay.setCompoundDrawablePadding(p.dp(12));
     cameraOverlay.setGravity(Gravity.CENTER);
-    preview.addView(cameraOverlay, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+    LinearLayout placeholder = p.col();
+    placeholder.setGravity(Gravity.CENTER);
+    placeholder.addView(cameraOverlay);
+    Button start = button("Turn camera on", null, 1, this::startCamera);
+    placeholder.addView(start, new LinearLayout.LayoutParams(p.dp(180), p.dp(48)));
+    preview.addView(placeholder, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
     LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, -1, 1);
     pp.rightMargin = p.dp(18);
     cols.addView(preview, pp);
@@ -3455,26 +3527,26 @@ public final class MainActivity extends Activity {
     state.setTextSize(17);
     add(controls, state, 44);
     p.gap(controls, 8);
-    Button toggle =
-        button(
-            "Turn camera on",
-            "camera",
-            1,
-            () -> {
-              if (MonitorService.running) stopCamera();
-              else startCamera();
-            });
-    bindings.add(
-        () -> toggle.setText(MonitorService.running ? "Turn camera off" : "Turn camera on"));
+    Button toggle = button("Turn camera off", "camera", 0, this::stopCamera);
+    bindings.add(() -> {
+      boolean running = MonitorService.running;
+      start.setVisibility(running ? View.GONE : View.VISIBLE);
+      toggle.setVisibility(running ? View.VISIBLE : View.GONE);
+      controls.setVisibility(running || activePrint() || MonitorService.state.startsWith("Monitoring failed")
+          ? View.VISIBLE : View.GONE);
+    });
     add(controls, toggle, 48);
-    p.rule(controls);
+    LinearLayout lighting = p.col();
+    controls.addView(lighting);
+    bindings.add(() -> lighting.setVisibility(MonitorService.running ? View.VISIBLE : View.GONE));
+    p.rule(lighting);
     LinearLayout light = p.row();
     light.addView(p.label("CAMERA LIGHT"), new LinearLayout.LayoutParams(0, -2, 1));
     TextView level = p.text("", 13, PanelUi.MUTED);
     bindText(level, () -> MonitorService.light + "%");
     light.addView(level);
-    controls.addView(light);
-    p.gap(controls, 4);
+    lighting.addView(light);
+    p.gap(lighting, 4);
     SeekBar brightness = new SeekBar(this);
     brightness.setMax(100);
     brightness.setProgress(MonitorService.light);
@@ -3493,7 +3565,7 @@ public final class MainActivity extends Activity {
 
           public void onStopTrackingTouch(SeekBar b) {}
         });
-    add(controls, brightness, 48);
+    add(lighting, brightness, 48);
     Button torch =
         button(
             "Toggle light",
@@ -3501,13 +3573,21 @@ public final class MainActivity extends Activity {
             0,
             () -> MonitorService.setLight(MonitorService.light > 0 ? 0 : 16));
     bindings.add(() -> torch.setEnabled(MonitorService.running));
-    add(controls, torch, 48);
+    add(lighting, torch, 48);
     p.gap(controls, 8);
     LinearLayout job = p.col();
-    TextView progress = p.text("", 12, PanelUi.MUTED);
-    progress.setMaxLines(2);
-    bindText(progress, () -> value(progress() * 100, 0) + "% · " + remaining());
-    add(job, progress, 32);
+    LinearLayout summary = p.row();
+    TextView percent = p.text("", 22, PanelUi.TEXT);
+    bindText(percent, () -> value(progress() * 100, 0) + "%");
+    summary.addView(percent);
+    TextView time = p.text("", 12, PanelUi.MUTED);
+    time.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+    time.setMaxLines(2);
+    bindText(time, this::remaining);
+    summary.addView(time, new LinearLayout.LayoutParams(0, -1, 1));
+    add(job, summary, 32);
+    add(job, printProgressBar(), 6);
+    p.gap(job, 8);
     Button pause = button("Pause print", "pause", 0, this::pauseResume);
     bindings.add(() -> {
       job.setVisibility(activePrint() ? View.VISIBLE : View.GONE);
@@ -3522,7 +3602,8 @@ public final class MainActivity extends Activity {
     });
     gate(pause, this::activePrint);
     add(job, pause, 48);
-    controls.addView(job);
+    job.setGravity(Gravity.BOTTOM);
+    controls.addView(job, new LinearLayout.LayoutParams(-1, 0, 1));
     add(workspace, cols, -1);
   }
 
@@ -3535,7 +3616,7 @@ public final class MainActivity extends Activity {
             ? MonitorService.state
             : MonitorService.running
                 ? "Waiting for a fresh frame…"
-                : "Turn on the camera to view the print");
+                : "");
     cameraImage.setVisibility(live ? View.VISIBLE : View.INVISIBLE);
     byte[] frame = MonitorService.latest;
     if (!live || frame == displayedFrame || cameraDecoding || frame == null) return;
@@ -3652,22 +3733,15 @@ public final class MainActivity extends Activity {
     menuRow(menu, "Mainsail", "Full printer interface", "external", () -> openMainsail(false));
     mode.addView(p.heading("Control mode"));
     p.gap(mode, 10);
-    Button fast =
-        button(
-            "Fast controls: off",
-            "play",
-            0,
-            () -> {
-              getSharedPreferences("panel", 0)
-                  .edit()
-                  .putBoolean("fast_controls", !fastControls())
-                  .apply();
-              updateViews();
-            });
-    bindings.add(() -> {
-      fast.setText("Fast controls: " + (fastControls() ? "on" : "off"));
-      PanelUi.selection(fast, fastControls(), p);
+    Switch fast = new Switch(this);
+    fast.setTextSize(15);
+    fast.setTextColor(PanelUi.TEXT);
+    fast.setChecked(fastControls());
+    fast.setOnCheckedChangeListener((v, enabled) -> {
+      getSharedPreferences("panel", 0).edit().putBoolean("fast_controls", enabled).apply();
+      updateViews();
     });
+    bindings.add(() -> fast.setText("Fast controls: " + (fastControls() ? "on" : "off")));
     add(mode, fast, 48);
     p.gap(mode, 8);
     subtext(mode, "Run routine actions with brief warnings instead of confirmation sheets.");
