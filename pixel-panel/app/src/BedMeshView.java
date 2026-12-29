@@ -11,7 +11,7 @@ import org.json.JSONArray;
 
 /** Read-only measured mesh. Row zero is the front of the bed, drawn at the bottom. */
 final class BedMeshView extends View {
-  private static final int LOW = PanelUi.MUTED, ZERO = PanelUi.ACCENT, HIGH = PanelUi.AMBER;
+  private static final int LOW = PanelUi.MUTED, ZERO = PanelUi.GOOD, HIGH = PanelUi.AMBER;
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF cell = new RectF();
   private final float density;

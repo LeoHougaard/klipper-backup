@@ -10,8 +10,9 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   hardware-reported safe margins for both the camera cutout and rounded corners.
 - Home: a large plate preview beside a circular XY control, center homing, a
   separate vertical Z control, and a related extrusion/Load/Unload area. Exact
-  positions, distances and XY/Z/E speeds are editable in place. Neutral dark
-  surfaces use accent only for selection and primary actions. Level in the
+  positions, distances and XY/Z/E speeds are editable in place. Unhomed
+  positions show a dash. White highlights primary actions and the selected tab.
+  Amber bars track heating toward the nozzle and bed targets. Level in the
   right rail refreshes the compensated heightmap. Tap the plate for its details;
   Heat contains PLA/ABS presets and cooldown. Printing enlarges the model and
   exposes print speed.
@@ -24,8 +25,12 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   every screen. Tap a temperature to edit it, or drag down/up to raise/lower its
   target in 5-degree steps. Editors open beside the rail and preserve job context.
   Navigation uses one grouped rail; ordinary controls use neutral surfaces,
-  with outlines reserved for focus, editable inputs and danger. Files and
+  with outlines for raised controls, focus, selection and danger. Files and
   Camera remain the single routes to their screens.
+- Home shows a static star field and isometric grid behind the latest or active
+  plate. The contour effect uses the slicer thumbnail, so it cannot reveal
+  hidden geometry. Without a thumbnail the panel draws an empty printer.
+  Files and Print details keep the original image.
 - Paused filament changes start from the current heater target and offer local
   Resume back to the active job. Finished, failed and unavailable states show
   relevant next actions and separate Pixel/Moonraker/Klipper connection status.
@@ -159,6 +164,19 @@ repository-managed custom extra and its excludes file. No updates or printer
 service restarts are performed by the build or verification scripts.
 
 ## Build and verification
+
+For a desktop review without a device, run the optional Gradle 9.6 test from
+the repository root with Android Studio's JBR. It builds the APK and renders
+the native views with Robolectric on Android 15 at 790 × 412 dp. It uses
+synthetic data, checks button wrapping and 48 dp target bounds, and opens
+the nozzle editor. The PNGs in `pixel-panel/.build/desktop/` are simulated
+views. This check does not exercise hardware, real insets, or service startup.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat | Select-Object -First 1
+& $gradle.FullName -p pixel-panel/tests/desktop --project-cache-dir pixel-panel/.build/gradle --max-workers=2 render
+```
 
 On this Windows machine, Android SDK API 37, build-tools 36.0.0 and Android
 Studio's JBR are already installed:

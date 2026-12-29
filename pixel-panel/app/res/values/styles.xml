@@ -1,11 +1,11 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#C4F5E1</item>
+        <item name="android:colorAccent">#F3F5F8</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#101211</item>
+        <item name="android:windowBackground">#070809</item>
     </style>
     <style name="PanelSheetMotion">
         <item name="android:windowEnterAnimation">@anim/sheet_enter</item>

@@ -10,27 +10,29 @@ import android.widget.*;
 
 /** Small native component system for the landscape printer console. */
 final class PanelUi {
-  // Neutral surfaces; accent is reserved for selection and primary actions.
-  static final int BG = 0xff101113,
-      SURFACE = 0xff1b1c1f,
-      RAISED = 0xff2b2d31,
-      LINE = 0xff41444a,
-      TEXT = 0xfff2f3f4,
-      MUTED = 0xffaeb2b9,
-      ACCENT = 0xffc4f5e1, // Mint 12; one accent ink/fill throughout
-      ACCENT_BG = 0xff243b33,
-      ACCENT_LINE = 0xff526d60,
-      DANGER = 0xffff9592, // Red 11
-      DANGER_BG = 0xff3b1219, // Red 3
-      DANGER_LINE = 0xff8c333a, // Red 7
-      AMBER = 0xffffe7b3, // Amber 12
-      DISABLED = 0xff74787f;
-  static final int RIPPLE = 0x23c4f5e1;
-  static final int CONTROL_RADIUS = 6,
+  // White is the action color. Reserve chromatic ink for machine state.
+  static final int BG = 0xff070809,
+      SURFACE = 0xff121417,
+      RAISED = 0xff202327,
+      EDGE = 0xff303338,
+      LINE = 0xff474b52,
+      TEXT = 0xfff7f8fa,
+      MUTED = 0xffb1b6bf,
+      ACCENT = 0xfff3f5f8,
+      ACCENT_BG = 0xff32363c,
+      ACCENT_LINE = 0xff8d939b,
+      GOOD = 0xff91e7ba,
+      DANGER = 0xffff9996,
+      DANGER_BG = 0xff361316,
+      DANGER_LINE = 0xffa64547,
+      AMBER = 0xffffc67c,
+      DISABLED = 0xff81868e;
+  static final int RIPPLE = 0x33a8b9cf;
+  static final int CONTROL_RADIUS = 12,
       CARD_INSET = 12,
-      CARD_RADIUS = 0,
+      CARD_RADIUS = 12,
       SHEET_INSET = 16,
-      SHEET_RADIUS = 8;
+      SHEET_RADIUS = 18;
   final Context context;
 
   PanelUi(Context c) {
@@ -84,12 +86,14 @@ final class PanelUi {
 
   TextView label(String value) {
     TextView v = text(value, 12, MUTED);
+    v.setLetterSpacing(.07f);
     v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     return v;
   }
 
   TextView heading(String value) {
-    TextView v = text(value, 18, TEXT);
+    TextView v = text(value, 20, TEXT);
+    v.setLetterSpacing(-.025f);
     v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     return v;
   }
@@ -169,7 +173,7 @@ final class PanelUi {
     int fill =
         style == 1 ? ACCENT : style == 2 ? DANGER_BG : style == 3 ? ACCENT_BG : style == 4 ? SURFACE : RAISED;
     int border =
-        style == 2 ? DANGER_LINE : 0;
+        style == 2 ? DANGER_LINE : style == 3 ? ACCENT_LINE : style == 0 ? EDGE : 0;
     StateListDrawable content = new StateListDrawable();
     content.addState(new int[] {-android.R.attr.state_enabled}, controlShape(SURFACE, 0));
     content.addState(new int[] {android.R.attr.state_focused}, controlShape(fill, ACCENT));
@@ -196,27 +200,21 @@ final class PanelUi {
     item.setGravity(Gravity.CENTER);
     item.setMinimumHeight(dp(56));
     item.setMinimumWidth(dp(48));
-    GradientDrawable cue = shape(ACCENT, 2);
-    LayerDrawable selectedBackground =
-        new LayerDrawable(new Drawable[] {shape(RAISED, CONTROL_RADIUS), cue});
-    selectedBackground.setLayerSize(1, dp(3), dp(24));
-    selectedBackground.setLayerGravity(1, Gravity.LEFT | Gravity.CENTER_VERTICAL);
-    item.setBackground(
-        new RippleDrawable(
-            ColorStateList.valueOf(RIPPLE),
-            selected ? selectedBackground : shape(Color.TRANSPARENT, CONTROL_RADIUS),
-            shape(Color.WHITE, CONTROL_RADIUS)));
+    item.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE), null,
+        shape(Color.WHITE, CONTROL_RADIUS)));
     ImageView image = new ImageView(context);
     image.setDuplicateParentStateEnabled(true);
-    image.setImageDrawable(new Icon(context, icon, selected ? ACCENT : TEXT));
-    item.addView(image, new LinearLayout.LayoutParams(dp(28), dp(28)));
+    if (selected) image.setBackground(shape(ACCENT, 18));
+    image.setImageDrawable(new Icon(context, icon, selected ? BG : MUTED));
+    image.setScaleType(ImageView.ScaleType.CENTER);
+    item.addView(image, new LinearLayout.LayoutParams(dp(50), dp(32)));
     TextView label = text(title, 12, selected ? ACCENT : MUTED);
     label.setTextColor(ink(selected ? ACCENT : MUTED));
     label.setDuplicateParentStateEnabled(true);
     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     label.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(20));
-    lp.topMargin = dp(3);
+    lp.topMargin = dp(2);
     item.addView(label, lp);
     item.setContentDescription("Open " + title);
     item.setSelected(selected);
@@ -233,6 +231,7 @@ final class PanelUi {
 
   Button parameterButton(String title, String icon, Runnable action) {
     Button button = quietButton(title, icon, action);
+    pad(button, 4, 4);
     if (icon != null) {
       Icon mark = (Icon) button.getCompoundDrawables()[0];
       mark.setBounds(0, 0, dp(16), dp(16));
@@ -252,14 +251,31 @@ final class PanelUi {
       @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float size = Math.min(getWidth(), getHeight()), x = getWidth()/2f, y = getHeight()/2f;
-        float radius = size/2f - dp(1);
-        RectF bounds = new RectF(x-radius, y-radius, x+radius, y+radius);
+        float radius = size/2f - dp(1), hub = size*.19f;
+        // Radial divisions coincide with the four touch sectors below.
+        paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 4; i++) {
           paint.setColor(getChildAt(i).isPressed() ? LINE : RAISED);
-          canvas.drawArc(bounds, -134 + i*90, 88, true, paint);
+          canvas.drawArc(x-radius, y-radius, x+radius, y+radius, -134 + i*90, 88, true, paint);
         }
         paint.setColor(BG);
-        canvas.drawCircle(x, y, size*.19f, paint);
+        canvas.drawCircle(x, y, hub + dp(2), paint);
+        paint.setColor(home.isPressed() ? LINE : SURFACE);
+        canvas.drawCircle(x, y, hub, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1, dp(.7f)));
+        paint.setColor(LINE);
+        canvas.drawCircle(x, y, hub, paint);
+        canvas.drawCircle(x, y, radius, paint);
+        canvas.save();
+        for (int i = 0; i < 72; i++) {
+          if (i % 18 != 9) {
+            paint.setColor(i % 18 == 0 ? TEXT : 0xff646970);
+            canvas.drawLine(x, y-radius+dp(2), x, y-radius+dp(i % 18 == 0 ? 7 : 4), paint);
+          }
+          canvas.rotate(5, x, y);
+        }
+        canvas.restore();
       }
       @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
       @Override public boolean onTouchEvent(MotionEvent event) {
@@ -301,7 +317,7 @@ final class PanelUi {
     };
     for (Button button : new Button[] {up, right, down, left, home}) {
       pad(button, 2, 2);
-      button.setTextSize(12);
+      button.setTextSize(13);
       button.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE),
           shape(Color.TRANSPARENT, 100), shape(Color.WHITE, 100)));
       wheel.addView(button, new FrameLayout.LayoutParams(dp(64), dp(64)));

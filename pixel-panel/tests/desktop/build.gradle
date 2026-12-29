@@ -1,0 +1,77 @@
+// Optional JVM rendering check. The shipping APK still builds with build.py alone.
+repositories {
+    mavenCentral()
+    google()
+}
+configurations {
+    runner {
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                      objects.named(TargetJvmEnvironment, 'standard-jvm'))
+        }
+    }
+}
+dependencies {
+    runner 'org.robolectric:robolectric:4.14.1'
+    runner 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7'
+    runner 'junit:junit:4.13.2'
+    // ASM shipped with this Robolectric release predates the Studio JBR 25.
+    runner 'org.ow2.asm:asm:9.9'
+    runner 'org.ow2.asm:asm-tree:9.9'
+    runner 'org.ow2.asm:asm-commons:9.9'
+}
+
+def panel = file('../..')
+def output = file('../../.build/desktop')
+layout.buildDirectory.set(file('../../.build/desktop-gradle'))
+def local = System.getenv('LOCALAPPDATA')
+def sdk = System.getenv('ANDROID_HOME') ?: "${local}/Android/Sdk"
+def jdk = System.getenv('JAVA_HOME') ?: 'C:/Program Files/Android/Android Studio/jbr'
+def classes = file("${local}/VoronPanel/build/classes")
+
+tasks.register('buildPanel', Exec) {
+    workingDir panel
+    commandLine 'python', 'build.py'
+}
+
+tasks.register('render', JavaExec) {
+    dependsOn 'buildPanel'
+    workingDir output
+    executable = "${jdk}/bin/java.exe"
+    mainClass = 'org.junit.runner.JUnitCore'
+    args 'dev.leo.voronpanel.PanelRenderTest'
+    jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED', '-XX:ActiveProcessorCount=2', '-Xmx640m'
+    doFirst {
+        output.mkdirs()
+        def jars = configurations.runner.files.collect { dep ->
+            if (!dep.name.endsWith('.aar')) return dep
+            def jar = new File(output, dep.name + '.jar')
+            jar.bytes = zipTree(dep).matching { include 'classes.jar' }.singleFile.bytes
+            jar
+        }
+        classpath = files(output, classes, jars)
+        systemProperty 'robolectric.dependency.dir',
+            jars.find { it.name.startsWith('android-all-instrumented-') }.parent
+        def config = new File(output, 'com/android/tools/test_config.properties')
+        config.parentFile.mkdirs()
+        config.text = '''android_resource_apk=../Voron.apk
+android_merged_manifest=../../app/AndroidManifest.xml
+android_custom_package=dev.leo.voronpanel
+'''
+        providers.exec {
+            workingDir file('..')
+            commandLine 'python', '-c', '''import json
+from fixture_server import Fixture
+from pathlib import Path
+f = Fixture()
+Path('../.build/desktop/fixture.json').write_text(json.dumps(dict(f.status, _commands=f.commands)))
+'''
+        }.result.get().assertNormalExitValue()
+        providers.exec {
+            commandLine "${jdk}/bin/javac.exe", '--release', '17', '-proc:none', '-encoding', 'UTF-8',
+                '-cp', files("${sdk}/platforms/android-37.0/android.jar", classpath).asPath,
+                '-d', output, file('PanelRenderTest.java')
+        }.result.get().assertNormalExitValue()
+    }
+}
