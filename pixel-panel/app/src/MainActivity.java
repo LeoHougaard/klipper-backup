@@ -500,7 +500,6 @@ public final class MainActivity extends Activity {
     p.pad(root, 8, 8);
     LinearLayout rail = p.col();
     navigationRail = rail;
-    rail.setBackground(p.shape(PanelUi.SURFACE, 18));
     rail.setGravity(Gravity.CENTER_HORIZONTAL);
     rail.setPadding(0, 0, 0, 0);
     String[] tabs = {"Home", "Prepare", "Files", "Camera", "More"},
@@ -533,12 +532,11 @@ public final class MainActivity extends Activity {
     LinearLayout statusRail = p.col();
     statusRail.setPadding(p.dp(GUTTER), 0, 0, 0);
     addStatusHeater(statusRail, "Nozzle", "extruder");
-    p.gap(statusRail, GUTTER);
+    p.divider(statusRail, GUTTER, 10);
     addStatusHeater(statusRail, "Bed", "heater_bed");
-    p.gap(statusRail, GUTTER);
-    Button tune = button("Tune print", activePrint() ? "speed" : "calibrate", 0,
+    p.divider(statusRail, GUTTER, 10);
+    Button tune = p.quietButton("Tune print", activePrint() ? "speed" : "calibrate",
         () -> { if (activePrint()) tuningSheet(); else refreshHeightmap(); });
-    tune.setBackground(p.buttonBackground(4));
     p.pad(tune, 4, 6);
     gate(tune, () -> ready() && !manual() && (activePrint() || capable("CALIBRATE_COMPENSATED_BED_MESH")));
     bindings.add(() -> {
@@ -553,7 +551,7 @@ public final class MainActivity extends Activity {
       }
     });
     statusRail.addView(tune, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.gap(statusRail, GUTTER);
+    p.divider(statusRail, GUTTER, 10);
     TextView fast = p.text("FAST", 11, PanelUi.AMBER);
     fast.setGravity(Gravity.CENTER);
     bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
@@ -613,7 +611,8 @@ public final class MainActivity extends Activity {
     LinearLayout cell = p.col();
     cell.setGravity(Gravity.CENTER_VERTICAL);
     cell.setPadding(p.dp(10), p.dp(3), p.dp(10), p.dp(3));
-    TextView label = p.text(title.toUpperCase(Locale.US) + " ↕", 11, PanelUi.MUTED);
+    String caption = title.toUpperCase(Locale.US);
+    TextView label = p.text(caption, 11, PanelUi.MUTED);
     label.setLetterSpacing(.09f);
     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     cell.addView(label);
@@ -654,7 +653,7 @@ public final class MainActivity extends Activity {
     bindings.add(() -> {
       boolean enabled = ready() && !manual() && !commandBusy;
       cell.setEnabled(enabled);
-      cell.setAlpha(1f);
+      label.setText(enabled ? caption + " ↕" : caption);
       double setpoint = finite(obj(heater), "target");
       double measured = finite(obj(heater), "temperature");
       boolean warm = fresh() && setpoint > 0 && setpoint > measured + 3;
@@ -688,7 +687,6 @@ public final class MainActivity extends Activity {
     add(workspace, columns, -1);
     if (!ready()) {
       unavailable(left);
-      right.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CARD_RADIUS));
       right.setGravity(Gravity.CENTER_VERTICAL);
       right.addView(p.heading("Connection path"));
       p.gap(right, 14);
@@ -951,7 +949,6 @@ public final class MainActivity extends Activity {
     material.setContentDescription("Filament temperature");
     bindText(material, () -> filamentTemperature + "°");
     gate(material, () -> idle() && !manual());
-    material.setBackground(p.buttonBackground(4));
     filament.addView(material, new LinearLayout.LayoutParams(p.dp(88), p.dp(48)));
     p.weighted(filament, load, 48);
     p.weighted(filament, unload, 48);
@@ -965,8 +962,6 @@ public final class MainActivity extends Activity {
 
   LinearLayout plateCard(Runnable open) {
     LinearLayout card = p.col();
-    card.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
-    card.setClipToOutline(true);
     card.setForeground(new android.graphics.drawable.RippleDrawable(
         android.content.res.ColorStateList.valueOf(PanelUi.RIPPLE), null,
         p.shape(Color.WHITE, PanelUi.CONTROL_RADIUS)));
@@ -1127,7 +1122,6 @@ public final class MainActivity extends Activity {
     Button speed = p.parameterButton("", "speed", this::printSpeedSheet);
     bindText(speed, () -> "Speed " + value(finite(obj("gcode_move"), "speed_factor") * 100, 0) + "%");
     gate(speed, this::activePrint);
-    speed.setBackground(p.buttonBackground(4));
     left.addView(statsGroup, new LinearLayout.LayoutParams(-1, 0, 1));
     ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PanelUi.ACCENT));
@@ -1675,10 +1669,8 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams xySize = new LinearLayout.LayoutParams(0, -1, 1);
     xySize.rightMargin = p.dp(GUTTER);
     motion.addView(xy, xySize);
-    z.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
     motion.addView(z, new LinearLayout.LayoutParams(p.dp(104), -1));
     parent.addView(motion, new LinearLayout.LayoutParams(-1, 0, 1));
-    xy.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
     rowButtons(xy, axisPosition("X"), axisPosition("Y"));
     add(z, axisPosition("Z"), 48);
     p.gap(xy, GUTTER);
@@ -1702,12 +1694,10 @@ public final class MainActivity extends Activity {
     homeIcon.setInk(PanelUi.ACCENT);
     gate(home, () -> idle() && !manual());
     xy.addView(p.motionPad(north, east, south, west, home), new LinearLayout.LayoutParams(-1, 0, 1));
-    Button up = p.quietButton("Z +", "up", () -> jog("Z", zStep));
-    Button down = p.quietButton("Z −", "down", () -> jog("Z", -zStep));
+    Button up = button("Z +", "up", 0, () -> jog("Z", zStep));
+    Button down = button("Z −", "down", 0, () -> jog("Z", -zStep));
     gate(up, this::manualMotionAllowed);
     gate(down, this::manualMotionAllowed);
-    up.setBackground(p.buttonBackground(0));
-    down.setBackground(p.buttonBackground(0));
     z.addView(up, new LinearLayout.LayoutParams(-1, 0, 1));
     p.gap(z, GUTTER);
     add(z, motionDistanceButton("Z"), 48);
@@ -1728,7 +1718,6 @@ public final class MainActivity extends Activity {
     gate(retract, this::manualMotionAllowed);
     gate(feed, this::manualMotionAllowed);
     LinearLayout filament = p.col();
-    filament.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
     if (verticalExtrusion) {
       LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(p.dp(104), -1);
       size.leftMargin = p.dp(GUTTER);
@@ -1745,7 +1734,7 @@ public final class MainActivity extends Activity {
       p.gap(filament, GUTTER);
       add(filament, motionSpeedButton("E"), 48);
     } else {
-      p.gap(parent, GUTTER);
+      p.divider(parent, GUTTER, 4);
       rowButtons(filament, retract, motionDistanceButton("E"), feed, motionSpeedButton("E"));
       add(parent, filament, 48);
     }
@@ -1805,7 +1794,7 @@ public final class MainActivity extends Activity {
 
   Button axisPosition(String axis) {
     int index = "XYZ".indexOf(axis);
-    Button position = p.parameterButton("", null, () -> {
+    Button position = p.parameterButton("", "edit", () -> {
       try {
         JSONObject t = obj("toolhead");
         numberSheet(axis + " position (mm)", t.getJSONArray("position").getDouble(index),
@@ -1813,8 +1802,8 @@ public final class MainActivity extends Activity {
             v -> moveAxis(axis, v, true), this::dismissSheet);
       } catch (Exception e) { tell("Position or travel limits unavailable", PanelUi.AMBER); }
     });
-    position.setTextSize(16);
-    position.setBackground(p.buttonBackground(0));
+    position.setTextSize(15);
+    position.setCompoundDrawablePadding(p.dp(4));
     p.pad(position, 3, 3);
     position.setGravity(Gravity.CENTER);
     position.setContentDescription("Set " + axis + " position");
@@ -1823,13 +1812,17 @@ public final class MainActivity extends Activity {
       return axis + " " + (fresh() && homed(axis.toLowerCase(Locale.US)) && pos != null ? value(pos.optDouble(index, Double.NaN), axis.equals("Z") ? 2 : 1) : "—");
     });
     gate(position, () -> manualMotionAllowed() && homed(axis.toLowerCase(Locale.US)));
+    android.graphics.drawable.Drawable edit = position.getCompoundDrawables()[0];
+    bindings.add(() -> {
+      if (position.isEnabled() != (position.getCompoundDrawables()[0] != null))
+        position.setCompoundDrawables(position.isEnabled() ? edit : null, null, null, null);
+    });
     return position;
   }
 
   void stepSelector(
       LinearLayout parent, double[] values, DoubleSupplier selected, DoubleConsumer choose) {
     LinearLayout row = p.row();
-    row.setBackground(p.shape(PanelUi.BG, PanelUi.CONTROL_RADIUS));
     for (double step : values) {
       String label = trimNumber(step);
       Button b =
@@ -1928,7 +1921,6 @@ public final class MainActivity extends Activity {
     add(automatic, selected, 56);
     p.gap(automatic, 8);
     LinearLayout materials = p.row();
-    materials.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
     for (int target : new int[] {200, 240}) {
       Button b = button(target == 200 ? "PLA 200°" : "ABS 240°", null, 0,
           () -> { rememberFilamentTemperature(target); updateViews(); });
@@ -1975,7 +1967,6 @@ public final class MainActivity extends Activity {
     add(manualFeed, p.text("Manual feed", 14, PanelUi.MUTED), 26);
     p.gap(manualFeed, 8);
     LinearLayout fine = p.col();
-    fine.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
     Button feed = p.quietButton("", "load", () -> feed(extrudeStep)),
         retract = p.quietButton("", "unload", () -> feed(-extrudeStep));
     bindText(feed, () -> "Feed " + trimNumber(extrudeStep) + " mm");
@@ -2196,8 +2187,7 @@ public final class MainActivity extends Activity {
           if (!Boolean.valueOf(selected).equals(line.getTag())) {
             line.setTag(selected);
             line.setTextColor(selected ? PanelUi.ACCENT : PanelUi.MUTED);
-            line.setBackground(
-                p.shape(selected ? PanelUi.ACCENT_BG : PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
+            line.setTypeface(Typeface.create(selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
           }
         });
         add(options, line, 28);
@@ -2282,7 +2272,6 @@ public final class MainActivity extends Activity {
       add(main, result, 34);
       prepareHeading(options, "Mesh detail");
       LinearLayout choices = p.row();
-      choices.setBackground(p.shape(PanelUi.BG, PanelUi.CONTROL_RADIUS));
       for (int n : new int[] {5, 9, 13}) {
         Button b =
             button(
@@ -2990,15 +2979,11 @@ public final class MainActivity extends Activity {
     p.pad(plus, 4, 8);
     int buttonWidth = 56;
     LinearLayout controls = p.row();
-    controls.setBackground(p.shape(PanelUi.RAISED, PanelUi.CONTROL_RADIUS));
-    minus.setBackground(p.buttonBackground(0));
-    plus.setBackground(p.buttonBackground(0));
     controls.addView(minus, new LinearLayout.LayoutParams(p.dp(buttonWidth), p.dp(48)));
     Button number =
-        button(
+        p.parameterButton(
             "",
             "edit",
-            0,
             () ->
                 numberSheet(
                     title + " (%)",
@@ -3013,8 +2998,8 @@ public final class MainActivity extends Activity {
                                 d.gcode(prefix + Math.round(field.equals("fan") ? v * 2.55 : v)),
                             reopen),
                     reopen));
-    number.setTextSize(18);
-    number.setCompoundDrawables(null, null, null, null);
+    number.setTextSize(15);
+    number.setCompoundDrawablePadding(p.dp(3));
     p.pad(number, 2, 4);
     number.setGravity(Gravity.CENTER);
     controls.addView(number, new LinearLayout.LayoutParams(p.dp(72), p.dp(48)));
@@ -3296,11 +3281,8 @@ public final class MainActivity extends Activity {
       matches++;
       LinearLayout row = p.row();
       p.pad(row, 10, 6);
-      row.setBackground(
-          new android.graphics.drawable.RippleDrawable(
-              android.content.res.ColorStateList.valueOf(PanelUi.RIPPLE),
-              p.shape(PanelUi.SURFACE, PanelUi.CARD_RADIUS),
-              null));
+      if (matches > 1) p.divider(fileList, 8, 10);
+      row.setBackground(p.buttonBackground(4));
       ImageView image = new ImageView(this);
       Bitmap thumb = thumbnails.get(name);
       if (thumb != null) {
@@ -3327,7 +3309,6 @@ public final class MainActivity extends Activity {
       row.setContentDescription("Print details: " + name);
       row.setOnClickListener(v -> fileDetails(file));
       add(fileList, row, 72);
-      p.gap(fileList, 8);
     }
     if (matches == 0)
       subtext(
@@ -3440,8 +3421,6 @@ public final class MainActivity extends Activity {
     LinearLayout cols = p.row();
     cols.setGravity(Gravity.TOP);
     FrameLayout preview = new FrameLayout(this);
-    preview.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CARD_RADIUS));
-    preview.setClipToOutline(true);
     cameraImage = new ImageView(this);
     cameraImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
     cameraImage.setRotation(
@@ -3629,18 +3608,10 @@ public final class MainActivity extends Activity {
   }
 
   void menuRow(LinearLayout parent, String title, String subtitle, String icon, Runnable action) {
-    if (parent.getChildCount() > 0) {
-      View divider = new View(this);
-      divider.setBackgroundColor(PanelUi.LINE);
-      LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, p.dp(1));
-      size.setMargins(p.dp(46), 0, p.dp(12), 0);
-      parent.addView(divider, size);
-    }
+    if (parent.getChildCount() > 0) p.divider(parent, 2, 12);
     LinearLayout row = p.row();
     p.pad(row, 12, 6);
-    row.setBackground(new android.graphics.drawable.RippleDrawable(
-        android.content.res.ColorStateList.valueOf(PanelUi.RIPPLE), null,
-        p.shape(android.graphics.Color.WHITE, 0)));
+    row.setBackground(p.buttonBackground(4));
     ImageView picture = new ImageView(this);
     picture.setImageDrawable(new PanelUi.Icon(this, icon, PanelUi.MUTED));
     row.addView(picture, new LinearLayout.LayoutParams(p.dp(22), p.dp(22)));
@@ -3673,8 +3644,6 @@ public final class MainActivity extends Activity {
     system.addView(p.heading("System"));
     p.gap(system, 8);
     LinearLayout menu = p.col();
-    menu.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
-    menu.setClipToOutline(true);
     system.addView(menu);
     menuRow(menu, "Connection", "Wi-Fi, USB and Orca", "wifi", () -> show("Connection"));
     menuRow(

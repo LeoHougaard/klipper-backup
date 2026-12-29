@@ -39,8 +39,19 @@ public class PanelRenderTest {
       ViewGroup g = (ViewGroup) view;
       for (int j = 0; j < g.getChildCount(); j++) scan(g.getChildAt(j), name);
     }
-    if (view instanceof Button && ((Button) view).getLineCount() > 1)
-      Assert.fail(name + " wrapped " + ((Button) view).getText());
+    // A persistent rounded background must belong to a control, not a group or label.
+    if (!view.isClickable()
+        && view.getBackground() instanceof android.graphics.drawable.GradientDrawable)
+      Assert.assertEquals(
+          name + " passive card on " + view,
+          0f,
+          ((android.graphics.drawable.GradientDrawable) view.getBackground()).getCornerRadius(),
+          0f);
+    if (view instanceof Button) {
+      Button button = (Button) view;
+      int lines = button.getText().toString().split("\n", -1).length;
+      if (button.getLineCount() > lines) Assert.fail(name + " wrapped " + button.getText());
+    }
     if (view.isClickable() && (view.getHeight() < 96 || view.getWidth() < 96))
       Assert.fail(
           name
@@ -149,6 +160,10 @@ public class PanelRenderTest {
         .put("filename", "HeatCore_4_toolhead_front_ABS_0.2mm.gcode");
     a.show("Home", false);
     render("long");
+    a.tuningSheet();
+    renderSheet("tuning");
+    a.dismissSheet();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
     a.show("Camera", false);
     render("paused-camera");
     a.obj("print_stats").put("state", "standby");
@@ -170,6 +185,11 @@ public class PanelRenderTest {
     a.prepareTab = "Bed setup";
     a.show("Prepare", false);
     render("calibration");
+    a.obj("manual_probe").put("is_active", true).put("z_position", .125);
+    a.obj("y_axis_z_offset").put("calibration_point", 1);
+    a.show("Prepare", false);
+    render("paper");
+    a.obj("manual_probe").put("is_active", false);
     a.show("Home", false);
     View root = a.findViewById(android.R.id.content);
     java.util.ArrayList<View> matches = new java.util.ArrayList<>();
@@ -178,16 +198,20 @@ public class PanelRenderTest {
     Assert.assertEquals(1, matches.size());
     Assert.assertTrue(matches.get(0).performClick());
     Assert.assertTrue(a.activeDialog.isShowing());
+    renderSheet("editor");
+  }
+
+  void renderSheet(String name) throws Exception {
     View view = ((ViewGroup) a.activeDialog.findViewById(android.R.id.content)).getChildAt(0);
     view.measure(
         View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(792, View.MeasureSpec.AT_MOST));
     view.layout(0, 0, 720, view.getMeasuredHeight());
-    scan(view, "editor");
+    scan(view, name);
     Bitmap b = Bitmap.createBitmap(720, view.getHeight(), Bitmap.Config.ARGB_8888);
     b.eraseColor(PanelUi.SURFACE);
     view.draw(new Canvas(b));
-    try (FileOutputStream out = new FileOutputStream("editor.png")) {
+    try (FileOutputStream out = new FileOutputStream(name + ".png")) {
       b.compress(Bitmap.CompressFormat.PNG, 100, out);
     }
   }

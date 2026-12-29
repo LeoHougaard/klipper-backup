@@ -24,8 +24,8 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   Nozzle/bed readings, printer status and E-stop stay in a right-side rail across
   every screen. Tap a temperature to edit it, or drag down/up to raise/lower its
   target in 5-degree steps. Editors open beside the rail and preserve job context.
-  Navigation uses one grouped rail; ordinary controls use neutral surfaces,
-  with outlines for raised controls, focus, selection and danger. Files and
+  A slim marker identifies the active tab. Thin lines separate the heater
+  readings and filament controls. Files and
   Camera remain the single routes to their screens.
 - Home shows a static star field and isometric grid behind the latest or active
   plate. The contour effect uses the slicer thumbnail, so it cannot reveal
@@ -168,8 +168,9 @@ service restarts are performed by the build or verification scripts.
 For a desktop review without a device, run the optional Gradle 9.6 test from
 the repository root with Android Studio's JBR. It builds the APK and renders
 the native views with Robolectric on Android 15 at 790 × 412 dp. It uses
-synthetic data, checks button wrapping and 48 dp target bounds, and opens
-the nozzle editor. The PNGs in `pixel-panel/.build/desktop/` are simulated
+synthetic data, checks button wrapping and 48 dp target bounds, and flags
+rounded backgrounds on passive groups and labels. It also opens the tuning
+and nozzle editors. The PNGs in `pixel-panel/.build/desktop/` are simulated
 views. This check does not exercise hardware, real insets, or service startup.
 
 ```powershell
@@ -257,9 +258,9 @@ See [verification](verification.md) for actual evidence and pending gates.
 
 ## Interface references
 
-The native interface uses neutral surfaces for related controls, mint for a
-primary action or selection, and outlines for focus, numeric entry and E-stop.
-The rail changes pages; pencils and speed symbols identify editable parameters.
+The native interface keeps labels and control groups on the page background.
+Filled shapes identify actions, inputs and selected options. The rail changes
+pages. Pencils and speed symbols identify editable parameters.
 Both idle and active print previews open their details when tapped. Common
 homing and cold-filament prerequisites are checked when tapped, with transient
 errors and no dispatched command. They are not permanent instructions.

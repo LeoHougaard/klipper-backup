@@ -28,9 +28,8 @@ final class PanelUi {
       AMBER = 0xffffc67c,
       DISABLED = 0xff81868e;
   static final int RIPPLE = 0x33a8b9cf;
-  static final int CONTROL_RADIUS = 12,
+  static final int CONTROL_RADIUS = 8,
       CARD_INSET = 12,
-      CARD_RADIUS = 12,
       SHEET_INSET = 16,
       SHEET_RADIUS = 18;
   final Context context;
@@ -120,6 +119,16 @@ final class PanelUi {
     parent.addView(v, new LinearLayout.LayoutParams(dp(n), dp(n)));
   }
 
+  // A hairline in the existing gutter keeps the touch geometry unchanged.
+  void divider(LinearLayout parent, int gap, int inset) {
+    View line = new View(context);
+    line.setBackgroundColor(EDGE);
+    int space = dp(gap) - 1;
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
+    lp.setMargins(dp(inset), space / 2, dp(inset), space - space / 2);
+    parent.addView(line, lp);
+  }
+
   void rule(LinearLayout parent) {
     View v = new View(context);
     v.setBackgroundColor(LINE);
@@ -171,11 +180,11 @@ final class PanelUi {
 
   Drawable buttonBackground(int style) {
     int fill =
-        style == 1 ? ACCENT : style == 2 ? DANGER_BG : style == 3 ? ACCENT_BG : style == 4 ? SURFACE : RAISED;
+        style == 1 ? ACCENT : style == 2 ? DANGER_BG : style == 3 ? ACCENT_BG : style == 4 ? Color.TRANSPARENT : RAISED;
     int border =
         style == 2 ? DANGER_LINE : style == 3 ? ACCENT_LINE : style == 0 ? EDGE : 0;
     StateListDrawable content = new StateListDrawable();
-    content.addState(new int[] {-android.R.attr.state_enabled}, controlShape(SURFACE, 0));
+    content.addState(new int[] {-android.R.attr.state_enabled}, controlShape(Color.TRANSPARENT, 0));
     content.addState(new int[] {android.R.attr.state_focused}, controlShape(fill, ACCENT));
     content.addState(new int[] {}, controlShape(fill, border));
     return new RippleDrawable(
@@ -184,7 +193,7 @@ final class PanelUi {
 
   void weighted(LinearLayout parent, View v, int height) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, height < 0 ? height : dp(height), 1);
-    // Internal gutters only: the outer edge must follow its card's 12 dp inset.
+    // Keep gutters between controls only.
     if (parent.getChildCount() > 0) lp.leftMargin = dp(8);
     parent.addView(v, lp);
   }
@@ -200,12 +209,16 @@ final class PanelUi {
     item.setGravity(Gravity.CENTER);
     item.setMinimumHeight(dp(56));
     item.setMinimumWidth(dp(48));
-    item.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE), null,
-        shape(Color.WHITE, CONTROL_RADIUS)));
+    item.setBackground(buttonBackground(4));
+    if (selected) {
+      LayerDrawable marker = new LayerDrawable(new Drawable[] {shape(ACCENT, 1)});
+      marker.setLayerSize(0, dp(2), dp(28));
+      marker.setLayerGravity(0, Gravity.START | Gravity.CENTER_VERTICAL);
+      item.setForeground(marker);
+    }
     ImageView image = new ImageView(context);
     image.setDuplicateParentStateEnabled(true);
-    if (selected) image.setBackground(shape(ACCENT, 18));
-    image.setImageDrawable(new Icon(context, icon, selected ? BG : MUTED));
+    image.setImageDrawable(new Icon(context, icon, selected ? ACCENT : MUTED));
     image.setScaleType(ImageView.ScaleType.CENTER);
     item.addView(image, new LinearLayout.LayoutParams(dp(50), dp(32)));
     TextView label = text(title, 12, selected ? ACCENT : MUTED);
@@ -223,10 +236,7 @@ final class PanelUi {
   }
 
   Button quietButton(String title, String icon, Runnable action) {
-    Button button = button(title, icon, 0, action);
-    button.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE),
-        shape(Color.TRANSPARENT, CONTROL_RADIUS), shape(Color.WHITE, CONTROL_RADIUS)));
-    return button;
+    return button(title, icon, 4, action);
   }
 
   Button parameterButton(String title, String icon, Runnable action) {

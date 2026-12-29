@@ -64,11 +64,11 @@ final class PlateView extends View {
     if (w > 0 && h > 0)
       sky =
           new RadialGradient(
-              .47f * w,
-              .55f * h,
-              .62f * Math.max(w, h),
+              .5f * w,
+              .5f * h,
+              .5f * Math.min(w, h),
               0xff202328,
-              0xff090a0c,
+              PanelUi.BG,
               Shader.TileMode.CLAMP);
   }
 
