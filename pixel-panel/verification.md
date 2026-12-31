@@ -3,8 +3,8 @@
 ## Sidebar direction, 2026-12-31
 
 The Android 15 desktop test passed with 160 frames across ten transitions.
-It checks workspace and marker direction together across all five sidebar
-tabs, including jumps across multiple tabs. The Filament shortcut now
+It checks that the workspace scrolls up as the marker moves down and
+vice versa across all five tabs, including multi-tab jumps. The Filament shortcut
 travels with its page when switching tabs. Within Prepare the marker stays
 still while the shared manual feed controls resize horizontally. The APK
 built locally. No phone or printer was used.

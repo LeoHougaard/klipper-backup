@@ -349,10 +349,10 @@ evaluation and available motion recordings with hashes. Use
 `python pixel-panel/scripts/record_ui.py verify` to check the archive.
 Historical versions explicitly say when their original APK is unavailable.
 
-The workspace and its actions move with the sidebar marker over 260 ms.
-Selecting a lower tab moves the pages down. Selecting a higher tab moves
-them up. Within Prepare, Move and Filament transition horizontally and
-the shared manual feed controls change width.
+The workspace and its actions scroll together over 260 ms. A lower tab
+enters from below and a higher tab enters from above. The sidebar marker
+moves toward the selected tab. Within Prepare, Move and Filament transition
+horizontally and the shared manual feed controls change width.
 The departing page is display-only. Taps in the moving workspace are ignored.
 The side controls remain available, including E-stop. Polling does not replay
 navigation. Disabling Android animators skips transitions. The desktop test

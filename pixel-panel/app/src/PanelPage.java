@@ -78,8 +78,8 @@ final class PanelPage extends FrameLayout {
     View previous = body;
     startY = indicator.getTranslationY();
     horizontal = tab == index;
-    // Positive translation moves down the rail or right on a back gesture.
-    direction = horizontal ? (back ? 1 : -1) : Integer.signum(index - tab);
+    // Scroll the workspace up to reveal a lower tab, and down for a higher one.
+    direction = horizontal ? (back ? 1 : -1) : Integer.signum(tab - index);
     tab = index;
     ui.selectTab(tabs, tab);
     body = next;

@@ -541,7 +541,8 @@ public class PanelRenderTest {
       float marker = page.indicator.getTranslationY() + page.indicator.getHeight() / 2f;
       Assert.assertEquals(name + " marker", origin + delta * t, marker, .01f);
       if (delta != 0) {
-        float travel = Math.signum(delta) * (page.deck.getHeight() + a.p.dp(PanelUi.GUTTER));
+        // The page enters from the same side as the selected tab.
+        float travel = -Math.signum(delta) * (page.deck.getHeight() + a.p.dp(PanelUi.GUTTER));
         Assert.assertEquals(name + " outgoing", travel * t, old.getTranslationY(), .01f);
         Assert.assertEquals(name + " incoming", travel * (t - 1), page.body.getTranslationY(), .01f);
         Assert.assertEquals(0f, old.getTranslationX(), 0f);
