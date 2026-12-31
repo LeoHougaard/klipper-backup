@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
       notice = "";
   int noticeColor = PanelUi.MUTED, filamentTemperature = 200, probeCount = 5;
   TextView connection, feedback;
+  boolean overviewVisible;
   TextView dialogFeedback;
   String urgentMessage = "", dialogNotice = "";
   int calibrationResultColor = PanelUi.ACCENT;
@@ -362,20 +363,14 @@ public final class MainActivity extends Activity {
       show("Prepare");
       return;
     }
-    boolean jobHeader = page.equals("Home") && ready() && activePrint() && urgentMessage.isEmpty();
     String title = stateTitle();
-    connection.setTextSize(title.length() > 11 && !jobHeader ? 12 : 14);
-    connection.setText(jobHeader ? "Online  ›" : "●  " + title + "  ›");
-    connection.setTextColor(
-        jobHeader ? PanelUi.MUTED : !urgentMessage.isEmpty()
-                || fresh()
-                    && (engine().equals("shutdown")
-                        || engine().equals("error")
-                        || jobState().equals("error"))
-            ? PanelUi.DANGER
-            : ready()
-                ? jobState().equals("paused") || heating() ? PanelUi.AMBER : PanelUi.GOOD
-                : PanelUi.AMBER);
+    int typeSize = overviewVisible ? (title.length() > 9 ? 27 : 32) : (title.length() > 11 ? 12 : 14);
+    connection.setTextSize(typeSize);
+    connection.setText(overviewVisible ? title : "●  " + title + "  ›");
+    boolean fault = !urgentMessage.isEmpty() || fresh()
+        && (engine().equals("shutdown") || engine().equals("error") || jobState().equals("error"));
+    connection.setTextColor(fault ? PanelUi.DANGER
+        : !ready() || jobState().equals("paused") || heating() ? PanelUi.AMBER : PanelUi.GOOD);
     if (!commandBusy && noticeUntil > 0 && SystemClock.elapsedRealtime() > noticeUntil) notice = "";
     feedback.setText(
         !urgentMessage.isEmpty() ? urgentMessage : commandBusy ? actionLabel + "…" : notice);
@@ -537,49 +532,9 @@ public final class MainActivity extends Activity {
     feedback.setVisibility(View.GONE);
     add(main, feedback, -2);
     root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
-    LinearLayout statusRail = p.col();
-    statusRail.setPadding(p.dp(GUTTER), 0, 0, 0);
-    connection = p.text("Connecting", 14, PanelUi.MUTED);
-    connection.setContentDescription("Connection details");
-    connection.setMaxLines(2);
-    connection.setGravity(Gravity.CENTER_VERTICAL);
-    connection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    connection.setPadding(p.dp(10), 0, p.dp(4), 0);
-    connection.setBackground(p.buttonBackground(4));
-    connection.setOnClickListener(v -> show("Connection"));
-    connection.setFocusable(true);
-    statusRail.addView(connection, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.divider(statusRail, GUTTER, 10);
-    addStatusHeater(statusRail, "Nozzle", "extruder");
-    p.divider(statusRail, GUTTER, 10);
-    addStatusHeater(statusRail, "Bed", "heater_bed");
-    p.divider(statusRail, GUTTER, 10);
-    Button tune = p.quietButton("Tune print", activePrint() ? "speed" : "calibrate",
-        () -> { if (activePrint()) tuningSheet(); else refreshHeightmap(); });
-    p.pad(tune, 4, 6);
-    gate(tune, () -> ready() && !manual() && (activePrint() || capable("CALIBRATE_COMPENSATED_BED_MESH")));
-    bindings.add(() -> {
-      boolean printing = activePrint();
-      tune.setText(printing ? "Tune print" : "Level");
-      tune.setContentDescription(printing ? "Print tuning" : "Level");
-      if (!Boolean.valueOf(printing).equals(tune.getTag())) {
-        tune.setTag(printing);
-        PanelUi.Icon icon = new PanelUi.Icon(this, printing ? "speed" : "calibrate", PanelUi.TEXT);
-        icon.setBounds(0, 0, p.dp(24), p.dp(24));
-        tune.setCompoundDrawables(icon, null, null, null);
-      }
-    });
-    statusRail.addView(tune, new LinearLayout.LayoutParams(-1, 0, 1));
-    TextView fast = p.text("FAST", 11, PanelUi.AMBER);
-    fast.setGravity(Gravity.CENTER);
-    bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
-    add(statusRail, fast, 24);
-    p.gap(statusRail, GUTTER);
-    Button stop = button("E-stop", "stop", 2, this::emergencyStop);
-    emergencyButton = stop;
-    stop.setContentDescription("Emergency stop");
-    statusRail.addView(stop, new LinearLayout.LayoutParams(-1, 0, 1));
-    root.addView(statusRail, new LinearLayout.LayoutParams(p.dp(STATUS_WIDTH), -1));
+    overviewVisible = page.equals("Home") && ready() && !manual()
+        && !Arrays.asList("error", "cancelled").contains(jobState());
+    if (!overviewVisible) addStatusRail(root);
     setContentView(root);
     root.requestFocus();
     switch (page) {
@@ -607,31 +562,87 @@ public final class MainActivity extends Activity {
     else if (animate) p.enterContent(workspace);
   }
 
+  Button stopButton() {
+    emergencyButton = button("E-stop", "stop", 2, this::emergencyStop);
+    emergencyButton.setContentDescription("Emergency stop");
+    return emergencyButton;
+  }
+
+  void addStatusRail(LinearLayout root) {
+    LinearLayout statusRail = p.col();
+    statusRail.setPadding(p.dp(GUTTER), 0, 0, 0);
+    connection = p.text("Connecting", 14, PanelUi.MUTED);
+    connection.setContentDescription("Connection details");
+    connection.setMaxLines(2);
+    connection.setGravity(Gravity.CENTER_VERTICAL);
+    connection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    connection.setPadding(p.dp(10), 0, p.dp(4), 0);
+    connection.setBackground(p.buttonBackground(4));
+    connection.setOnClickListener(v -> show("Connection"));
+    connection.setFocusable(true);
+    statusRail.addView(connection, new LinearLayout.LayoutParams(-1, 0, 1));
+    p.divider(statusRail, GUTTER, 10);
+    addStatusHeater(statusRail, "Nozzle", "extruder", false);
+    p.divider(statusRail, GUTTER, 10);
+    addStatusHeater(statusRail, "Bed", "heater_bed", false);
+    p.divider(statusRail, GUTTER, 10);
+    Button tune = p.quietButton("Tune print", activePrint() ? "speed" : "calibrate",
+        () -> { if (activePrint()) tuningSheet(); else refreshHeightmap(); });
+    p.pad(tune, 4, 6);
+    gate(tune, () -> ready() && !manual() && (activePrint() || capable("CALIBRATE_COMPENSATED_BED_MESH")));
+    bindings.add(() -> {
+      boolean printing = activePrint();
+      tune.setText(printing ? "Tune print" : "Level");
+      tune.setContentDescription(printing ? "Print tuning" : "Level");
+      if (!Boolean.valueOf(printing).equals(tune.getTag())) {
+        tune.setTag(printing);
+        PanelUi.Icon icon = new PanelUi.Icon(this, printing ? "speed" : "calibrate", PanelUi.TEXT);
+        icon.setBounds(0, 0, p.dp(24), p.dp(24));
+        tune.setCompoundDrawables(icon, null, null, null);
+      }
+    });
+    statusRail.addView(tune, new LinearLayout.LayoutParams(-1, 0, 1));
+    TextView fast = p.text("FAST", 11, PanelUi.AMBER);
+    fast.setGravity(Gravity.CENTER);
+    bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
+    add(statusRail, fast, 24);
+    p.gap(statusRail, GUTTER);
+    add(statusRail, stopButton(), 60);
+    root.addView(statusRail, new LinearLayout.LayoutParams(p.dp(STATUS_WIDTH), -1));
+  }
+
   void sheetFocus(boolean open) {
     if (workspace != null) {
       workspace.animate().cancel();
-      workspace.setAlpha(open ? .58f : 1f);
+      workspace.setAlpha(open && !overviewVisible ? .58f : 1f);
     }
     if (navigationRail != null) navigationRail.setAlpha(open ? .35f : 1f);
   }
 
-  void addStatusHeater(LinearLayout rail, String title, String heater) {
+  void addStatusHeater(LinearLayout rail, String title, String heater, boolean wide) {
     LinearLayout cell = p.col();
     cell.setGravity(Gravity.CENTER_VERTICAL);
-    cell.setPadding(p.dp(10), p.dp(3), p.dp(10), p.dp(3));
-    String caption = title.toUpperCase(Locale.US);
-    TextView label = p.text(caption, 11, PanelUi.MUTED);
-    label.setLetterSpacing(.09f);
+    cell.setPadding(wide ? 0 : p.dp(10), 0, wide ? 0 : p.dp(10), 0);
+    TextView label = p.text(wide ? title : title.toUpperCase(Locale.US), wide ? 16 : 11, PanelUi.MUTED);
+    if (!wide) label.setLetterSpacing(.09f);
     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    LinearLayout heading = p.row();
-    heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
     TextView handle = p.text("↕", 17, PanelUi.MUTED);
     handle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    heading.addView(handle, new LinearLayout.LayoutParams(p.dp(24), p.dp(20)));
-    add(cell, heading, 20);
-    LinearLayout reading = p.row();
-    TextView actual = p.text("", 24, PanelUi.TEXT), target = p.text("", 13, PanelUi.MUTED);
+    LinearLayout line = p.row(), reading = p.row();
+    if (wide) {
+      ImageView icon = new ImageView(this);
+      icon.setImageResource(getResources().getIdentifier(
+          heater.equals("extruder") ? "hotend" : "heated_bed", "drawable", getPackageName()));
+      icon.setColorFilter(PanelUi.MUTED);
+      line.addView(icon, new LinearLayout.LayoutParams(p.dp(24), p.dp(24)));
+      p.gap(line, 12);
+    }
+    line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+    if (wide) line.addView(reading, new LinearLayout.LayoutParams(-2, -2));
+    line.addView(handle, new LinearLayout.LayoutParams(p.dp(24), p.dp(20)));
+    add(cell, line, wide ? 40 : 20);
+    TextView actual = p.text("", 24, PanelUi.TEXT), target = p.text("", wide ? 16 : 13, PanelUi.MUTED);
     reading.setGravity(Gravity.TOP);
     actual.setLetterSpacing(-.035f);
     actual.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -650,10 +661,11 @@ public final class MainActivity extends Activity {
                   : n > 0 ? " / " + value(n, 0) + "°" : " / off"
               : " / —";
         });
-    reading.addView(actual, new LinearLayout.LayoutParams(0, -2, 1));
+    if (wide) reading.addView(actual);
+    else reading.addView(actual, new LinearLayout.LayoutParams(0, -2, 1));
     target.setTag("heater-target");
     reading.addView(target, new LinearLayout.LayoutParams(-2, -2));
-    cell.addView(reading, new LinearLayout.LayoutParams(-1, -2));
+    if (!wide) cell.addView(reading, new LinearLayout.LayoutParams(-1, -2));
     ProgressBar heat = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     heat.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     heat.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(PanelUi.LINE));
@@ -661,7 +673,7 @@ public final class MainActivity extends Activity {
     add(cell, heat, 6);
     cell.setContentDescription("Set " + title.toLowerCase(Locale.US) + " temperature");
     cell.setOnClickListener(v -> temperatureSheet(heater));
-    temperatureDrag(cell, heater, true);
+    temperatureDrag(cell, heater);
     cell.setFocusable(true);
     cell.setBackground(p.buttonBackground(4));
     persistentControls.add(cell);
@@ -681,20 +693,13 @@ public final class MainActivity extends Activity {
       heat.setVisibility(warm && !heater.equals(draggingHeater) ? View.VISIBLE : View.INVISIBLE);
       if (warm) heat.setProgress((int) (100 * measured / setpoint));
     });
-    rail.addView(cell, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (wide) add(rail, cell, 60);
+    else rail.addView(cell, new LinearLayout.LayoutParams(-1, 0, 1));
   }
 
   void home() {
-    if (ready() && !manual() && activePrint()) {
-      LinearLayout job = p.panel();
-      add(workspace, job, -1);
-      activeJob(job);
-      return;
-    }
-    if (ready() && !manual() && !Arrays.asList("error", "cancelled").contains(jobState())) {
-      LinearLayout body = p.panel();
-      add(workspace, body, -1);
-      dashboard(body);
+    if (overviewVisible) {
+      dashboard();
       return;
     }
     LinearLayout columns = p.row();
@@ -733,12 +738,7 @@ public final class MainActivity extends Activity {
       subtext(right, "Accept or abort the active paper contact before other printer tasks.");
       return;
     }
-    if (Arrays.asList("complete", "error", "cancelled").contains(jobState())) {
-      finishedJob(left, right);
-    } else {
-      idleHome(left);
-      recentPrint(right);
-    }
+    finishedJob(left, right);
   }
 
   void statusLine(LinearLayout parent, String label, Supplier<String> reading) {
@@ -796,187 +796,114 @@ public final class MainActivity extends Activity {
     return file == null ? "" : file.optString("path");
   }
 
-  void recentPrint(LinearLayout card) {
-    LinearLayout row = p.row(), info = p.col();
-    preview(row, 88, 88, this::recentName);
-    LinearLayout.LayoutParams infoSize = new LinearLayout.LayoutParams(0, -2, 1);
-    infoSize.setMargins(p.dp(12), 0, p.dp(12), 0);
-    row.addView(info, infoSize);
-    TextView name = p.text("", 17, PanelUi.TEXT);
-    name.setMaxLines(2);
-    name.setEllipsize(TextUtils.TruncateAt.END);
-    bindText(
-        name,
-        () ->
-            !recentName().isEmpty()
-                ? friendly(recentName())
-                : filesFetching
-                    ? "Loading stored prints…"
-                    : !fileError.isEmpty() ? "Library unavailable" : "No stored prints");
-    add(info, name, 42);
-    TextView detail = p.text("", 12, PanelUi.MUTED);
-    detail.setMaxLines(2);
-    bindText(
-        detail,
-        () ->
-            recentFile() == null
-                ? !fileError.isEmpty()
-                    ? "Open Files to retry the connection"
-                    : filesFetching ? "Reading the Pi's file library" : "Send a plate from Orca"
-                : fileSummary(recentFile(), metadata.get(recentName())));
-    add(info, detail, 30);
-    Button open =
-        button(
-            "Print details",
-            "play",
-            1,
-            () -> {
-              if (recentFile() != null) fileDetails(recentFile());
-              else show("Files");
-            });
-    bindings.add(() -> open.setText(recentFile() == null ? "Browse prints" : "Print details"));
-    row.addView(open, new LinearLayout.LayoutParams(p.dp(132), p.dp(48)));
-    add(card, row, 88);
-  }
-
-  void heaterCard(LinearLayout parent, String title, String heater, String icon) {
-    LinearLayout card = p.panel();
-    p.pad(card, 12, 10);
-    LinearLayout top = p.row();
-    top.addView(p.label(title.toUpperCase(Locale.US)), new LinearLayout.LayoutParams(0, -2, 1));
-    ImageView graphic = new ImageView(this);
-    graphic.setImageDrawable(new PanelUi.Icon(this, icon, PanelUi.MUTED));
-    top.addView(graphic, new LinearLayout.LayoutParams(p.dp(19), p.dp(19)));
-    card.addView(top);
-    LinearLayout reading = p.row();
-    TextView actual = p.text("—", 29, PanelUi.TEXT);
-    bindText(actual, () -> temperature(heater));
-    reading.addView(actual, new LinearLayout.LayoutParams(0, p.dp(48), 1));
-    Button target = button("Set target", "edit", 3, () -> temperatureSheet(heater));
-    target.setTextSize(12);
-    target.setPadding(p.dp(8), 0, p.dp(8), 0);
-    target.setContentDescription("Set " + title.toLowerCase(Locale.US) + " temperature");
-    bindings.add(() -> {
-      double n = heater.equals(draggingHeater) ? temperaturePreview : finite(obj(heater), "target");
-      target.setText(
-          fresh() && Double.isFinite(n) && n > 0 ? value(n, 0) + "° target" : "Set target");
-    });
-    gate(target, () -> ready() && !manual());
-    temperatureDrag(target, heater);
-    reading.addView(target, new LinearLayout.LayoutParams(p.dp(116), p.dp(48)));
-    card.addView(reading);
-    add(parent, card, 92);
-  }
-
-  View task(String label, String detail, String icon, Runnable action) {
-    LinearLayout tile = p.panel();
-    p.pad(tile, 12, 10);
-    tile.setBackground(
-        new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(PanelUi.RIPPLE),
-            p.controlShape(PanelUi.RAISED, 0),
-            null));
-    LinearLayout first = p.row();
-    ImageView image = new ImageView(this);
-    image.setImageDrawable(new PanelUi.Icon(this, icon, PanelUi.ACCENT));
-    first.addView(image, new LinearLayout.LayoutParams(p.dp(22), p.dp(22)));
-    TextView title = p.text(label, 16, PanelUi.TEXT);
-    title.setPadding(p.dp(10), 0, 0, 0);
-    first.addView(title);
-    tile.addView(first);
-    p.gap(tile, 7);
-    tile.addView(p.text(detail, 12, PanelUi.MUTED));
-    tile.setContentDescription(label);
-    tile.setOnClickListener(v -> action.run());
-    return tile;
-  }
-
-  void idleHome(LinearLayout left) {
-    Button load = button("Load filament", "filament", 0, () -> quickFilament(true));
-    Button unload = button("Unload filament", "filament", 0, () -> quickFilament(false));
-    gate(load, () -> idle() && !manual() && capable("LOAD_FILAMENT"));
-    gate(unload, () -> idle() && !manual() && capable("UNLOAD_FILAMENT"));
-    rowButtons(left, load, unload);
-    p.gap(left, GUTTER);
-    Button home = button("Home axes", "home", 0, this::homeAxes);
-    gate(home, () -> idle() && !manual());
-    Button mesh = button("Level", "calibrate", 0, this::refreshHeightmap);
-    gate(mesh, () -> idle() && !manual() && capable("CALIBRATE_COMPENSATED_BED_MESH"));
-    rowButtons(
-        left,
-        home,
-        button("Move", "move", 0, () -> openPrepare("Move")),
-        mesh);
-    p.gap(left, GUTTER);
-    Button pla = button("PLA 200° / 60°", null, 0, () -> preheat(200, 60));
-    Button abs = button("ABS 240° / 100°", null, 0, () -> preheat(240, 100));
-    Button cool =
-        button(
-            "Cool down",
-            null,
-            0,
-            () -> gcode("Turning heaters off", "TURN_OFF_HEATERS", Policy.IDLE, null));
-    pla.setTextSize(12);
-    abs.setTextSize(12);
-    cool.setTextSize(12);
-    gate(pla, this::idle);
-    gate(abs, this::idle);
-    gate(cool, this::idle);
-    rowButtons(left, pla, abs, cool);
-  }
-
-  void dashboard(LinearLayout body) {
-    body.setPadding(0, 0, 0, 0);
-    LinearLayout columns = p.row(), plate = p.col(), controls = p.col();
-    LinearLayout.LayoutParams plateSize = new LinearLayout.LayoutParams(0, -1, 1);
-    plateSize.rightMargin = p.dp(GUTTER);
-    columns.addView(plate, plateSize);
-    columns.addView(controls, new LinearLayout.LayoutParams(0, -1, 1.6f));
-    add(body, columns, -1);
-    LinearLayout recent = plateCard(() -> {
-      JSONObject file = jobState().equals("complete")
-          ? listedFile(obj("print_stats").optString("filename")) : recentFile();
+  void dashboard() {
+    boolean printing = activePrint();
+    boolean paused = jobState().equals("paused");
+    boolean complete = jobState().equals("complete");
+    Supplier<String> filename = printing || complete
+        ? () -> obj("print_stats").optString("filename") : this::recentName;
+    Runnable details = () -> {
+      JSONObject file = listedFile(filename.get());
       if (file != null) fileDetails(file); else show("Files");
-    });
-    Supplier<String> plateName = () -> jobState().equals("complete")
-        ? obj("print_stats").optString("filename") : recentName();
-    plate.addView(recent, new LinearLayout.LayoutParams(-1, 0, 1));
-    plateStage(recent, plateName);
-    plateCaption(recent, () -> plateName.get().isEmpty() ? "Stored prints" : friendly(plateName.get()),
-        () -> {
-          String name = plateName.get();
-          if (name.isEmpty()) return filesFetching ? "Loading files…" : "Open files";
-          JSONObject file = listedFile(name);
-          return jobState().equals("complete") ? "Print complete"
-              : file == null ? "Latest file" : fileSummary(file, metadata.get(name));
-        });
-    p.gap(plate, GUTTER);
-    Button heat = button("Preheat", "heat", 0, this::preheatSheet);
-    heat.setContentDescription("Temperature presets");
-    gate(heat, () -> idle() && !manual());
-    add(plate, heat, 48);
-    manualControls(controls);
-    p.gap(controls, GUTTER);
-    Button load = button("Load", "load", 0, () -> quickFilament(true));
-    Button unload = button("Unload", "unload", 0, () -> quickFilament(false));
-    load.setContentDescription("Load filament");
-    unload.setContentDescription("Unload filament");
-    gate(load, () -> idle() && !manual() && capable("LOAD_FILAMENT"));
-    gate(unload, () -> idle() && !manual() && capable("UNLOAD_FILAMENT"));
-    LinearLayout filament = p.row();
-    Button material = p.parameterButton("", "edit", this::filamentTemperatureSheet);
-    material.setContentDescription("Filament temperature");
-    bindText(material, () -> filamentTemperature + "°");
-    gate(material, () -> idle() && !manual());
-    filament.addView(material, new LinearLayout.LayoutParams(p.dp(88), p.dp(48)));
-    p.weighted(filament, load, 48);
-    p.weighted(filament, unload, 48);
-    add(controls, filament, 48);
-  }
+    };
 
-  void quickFilament(boolean load) {
-    openPrepare("Filament");
-    filamentMacro(load);
+    LinearLayout overview = p.row();
+    workspace.addView(overview, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout model = plateCard(details), machineInfo = p.col();
+    overview.addView(model, new LinearLayout.LayoutParams(0, -1, 1));
+    overview.addView(machineInfo, new LinearLayout.LayoutParams(0, -1, 1));
+    p.pad(model, 12, 8);
+    p.pad(machineInfo, 22, 12);
+    plateStage(model, filename);
+    plateCaption(model, () -> filename.get().isEmpty() ? "No file selected" : friendly(filename.get()),
+        () -> {
+          String name = filename.get();
+          if (name.isEmpty()) return filesFetching ? "Loading files…" : "Browse files";
+          if (printing || complete) {
+            double seconds = finite(obj("print_stats"), "print_duration");
+            if (Double.isFinite(seconds)) return duration(seconds) + (complete ? " total" : " elapsed");
+          }
+          JSONObject file = listedFile(name);
+          if (file == null) return "Browse files";
+          return fileSummary(file, metadata.get(name));
+        });
+
+    LinearLayout summary = p.col();
+    summary.setGravity(Gravity.CENTER_VERTICAL);
+    machineInfo.addView(summary, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout machine = p.row();
+    TextView brand = p.label("VORON 0.2r1");
+    machine.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView fast = p.label("FAST");
+    fast.setTextColor(PanelUi.AMBER);
+    bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
+    machine.addView(fast);
+    ImageView wifi = new ImageView(this);
+    wifi.setImageDrawable(new PanelUi.Icon(this, "wifi", PanelUi.MUTED));
+    machine.addView(wifi, new LinearLayout.LayoutParams(p.dp(36), p.dp(24)));
+    machine.setContentDescription("Connection details");
+    machine.setBackground(p.buttonBackground(4));
+    machine.setOnClickListener(v -> show("Connection"));
+    add(summary, machine, 48);
+
+    LinearLayout phase = p.row();
+    connection = p.text("", 32, PanelUi.TEXT);
+    connection.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    connection.setLetterSpacing(-.03f);
+    connection.setMaxLines(2);
+    phase.addView(connection, new LinearLayout.LayoutParams(0, -2, 1));
+    summary.addView(phase);
+    if (printing) {
+      TextView percent = p.text("", 26, PanelUi.TEXT);
+      bindText(percent, () -> value(progress() * 100, 0) + "%");
+      phase.addView(percent);
+      p.gap(summary, 8);
+      add(summary, printProgressBar(), 8);
+      TextView time = p.text("", 14, PanelUi.MUTED);
+      bindText(time, () -> timeLeft() + layerText());
+      add(summary, time, 30);
+    }
+    p.divider(machineInfo, 12, 0);
+    addStatusHeater(machineInfo, "Nozzle", "extruder", true);
+    p.divider(machineInfo, 8, 0);
+    addStatusHeater(machineInfo, "Bed", "heater_bed", true);
+
+    LinearLayout actions = p.row();
+    Button filament = button("Filament", "filament", 0, () -> openPrepare("Filament"));
+    if (printing) {
+      Button pause = button(paused ? "Resume" : "Pause", paused ? "play" : "pause", 1, this::pauseResume);
+      Button tune = button("Tune print", "speed", 0, this::tuningSheet);
+      Button cancel = button("Cancel print", null, 0, this::cancelPrint);
+      cancel.setTextColor(p.ink(PanelUi.DANGER));
+      for (Button action : new Button[] {pause, tune, cancel}) gate(action, this::activePrint);
+      p.weighted(actions, pause, 60);
+      if (paused) p.weighted(actions, filament, 60);
+      else {
+        Button speed = button("", null, 0, this::printSpeedSheet);
+        bindText(speed, () -> "Speed " + value(tuneValue(status, "speed_factor"), 0) + "%");
+        gate(speed, this::activePrint);
+        p.weighted(actions, speed, 60);
+      }
+      p.weighted(actions, tune, 60);
+      p.weighted(actions, cancel, 60);
+    } else {
+      Button print = button("", "play", 1, details);
+      p.pad(print, 4, 4);
+      bindText(print, () -> listedFile(filename.get()) == null ? "Choose file"
+          : complete ? "Print again" : "Review print");
+      Button preheat = button("Preheat", "heat", 0, this::preheatSheet);
+      preheat.setContentDescription("Temperature presets");
+      gate(preheat, this::idle);
+      Button level = button("Level", "calibrate", 0, this::refreshHeightmap);
+      gate(level, () -> idle() && capable("CALIBRATE_COMPENSATED_BED_MESH"));
+      for (Button action : new Button[] {print, filament, preheat, level})
+        p.weighted(actions, action, 60);
+    }
+    LinearLayout.LayoutParams stopSize = new LinearLayout.LayoutParams(p.dp(STATUS_WIDTH - GUTTER), p.dp(60));
+    stopSize.leftMargin = p.dp(GUTTER);
+    actions.addView(stopButton(), stopSize);
+    p.gap(workspace, GUTTER);
+    add(workspace, actions, 60);
   }
 
   LinearLayout plateCard(Runnable open) {
@@ -991,26 +918,13 @@ public final class MainActivity extends Activity {
   }
 
   void plateStage(LinearLayout card, Supplier<String> filename) {
-    // Keep the motion pad and job buttons stationary during command feedback.
+    // Allow warnings without moving the footer or covering printer controls.
     ((ViewGroup) feedback.getParent()).removeView(feedback);
-    feedback.setMaxLines(4);
+    feedback.setMaxLines(3);
     p.pad(feedback, 14, 4);
     add(card, feedback, -2);
-    FrameLayout stage = new FrameLayout(this);
     PlateView plate = new PlateView(this);
-    stage.addView(plate, new FrameLayout.LayoutParams(-1, -1));
-    LinearLayout header = p.row();
-    p.pad(header, 14, 0);
-    TextView mark = p.text("VORON", 16, PanelUi.TEXT);
-    mark.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
-    mark.setLetterSpacing(.16f);
-    header.addView(mark, new LinearLayout.LayoutParams(0, -2, 1));
-    TextView version = p.text("V0.2r1", 11, PanelUi.MUTED);
-    version.setTypeface(Typeface.MONOSPACE);
-    header.addView(version);
-    stage.addView(header, new FrameLayout.LayoutParams(-1, p.dp(38)));
-    bindings.add(() -> header.setVisibility(feedback.length() == 0 ? View.VISIBLE : View.GONE));
-    card.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+    card.addView(plate, new LinearLayout.LayoutParams(-1, 0, 1));
     final Bitmap[] current = {null};
     bindings.add(() -> {
       Bitmap source = thumbnails.get(filename.get());
@@ -1041,19 +955,17 @@ public final class MainActivity extends Activity {
     name.setEllipsize(TextUtils.TruncateAt.END);
     bindText(name, title);
     copy.addView(name);
-    if (summary != null) {
-      TextView detail = p.text("", 12, PanelUi.MUTED);
-      detail.setSingleLine();
-      detail.setEllipsize(TextUtils.TruncateAt.END);
-      bindText(detail, summary);
-      p.gap(copy, 4);
-      copy.addView(detail);
-    }
+    TextView detail = p.text("", 12, PanelUi.MUTED);
+    detail.setSingleLine();
+    detail.setEllipsize(TextUtils.TruncateAt.END);
+    bindText(detail, summary);
+    p.gap(copy, 4);
+    copy.addView(detail);
     caption.addView(copy, new LinearLayout.LayoutParams(0, -1, 1));
     ImageView arrow = new ImageView(this);
     arrow.setImageDrawable(new PanelUi.Icon(this, "arrow", PanelUi.MUTED));
     caption.addView(arrow, new LinearLayout.LayoutParams(p.dp(18), p.dp(18)));
-    add(card, caption, summary == null ? 52 : 76);
+    add(card, caption, 64);
   }
 
   void plateIdentity(LinearLayout parent, String filename) {
@@ -1097,106 +1009,8 @@ public final class MainActivity extends Activity {
   String timeLeft() {
     double seconds = finite(obj("print_stats"), "print_duration"), f = progress();
     return Double.isFinite(seconds) && f > .02
-        ? "~" + duration(seconds * (1 - f) / f)
-        : "Calculating";
-  }
-
-  void activeJob(LinearLayout card) {
-    String filename = obj("print_stats").optString("filename");
-    card.setPadding(0, 0, 0, 0);
-    LinearLayout columns = p.row(), model = plateCard(this::activePrintDetails), left = p.col();
-    LinearLayout.LayoutParams modelSize = new LinearLayout.LayoutParams(0, -1, 1);
-    modelSize.rightMargin = p.dp(GUTTER);
-    columns.addView(model, modelSize);
-    columns.addView(left, new LinearLayout.LayoutParams(0, -1, 1.25f));
-    add(card, columns, -1);
-    plateStage(model, () -> filename);
-    plateCaption(model, () -> "Print details", () -> {
-      JSONObject meta = metadata.get(filename);
-      return meta == null ? "Stored G-code" : meta.optString("filament_type", "Stored G-code");
-    });
-    LinearLayout info = plateInfo(filename);
-    TextView name = (TextView) info.getChildAt(0);
-    boolean paused = jobState().equals("paused");
-    TextView phase = p.label(paused ? "Print paused" : "Printing");
-    phase.setTextColor(paused ? PanelUi.AMBER : PanelUi.GOOD);
-    phase.setTextSize(16);
-    phase.setLetterSpacing(0);
-    add(left, phase, 24);
-    name.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
-    name.setTextSize(18);
-    name.setLetterSpacing(-.015f);
-    name.setTypeface(Typeface.DEFAULT);
-    name.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-    TextView material = (TextView) info.getChildAt(1);
-    material.setVisibility(View.GONE);
-    material.setSingleLine();
-    material.setEllipsize(TextUtils.TruncateAt.END);
-    TextView elapsed = (TextView) info.getChildAt(2);
-    info.removeView(elapsed);
-    elapsed.setTextSize(13);
-    left.setPadding(p.dp(8), p.dp(6), p.dp(4), 0);
-    add(left, info, -2);
-    p.gap(left, GUTTER);
-    LinearLayout statsGroup = p.col();
-    statsGroup.setGravity(Gravity.CENTER_VERTICAL);
-    add(statsGroup, elapsed, 22);
-    LinearLayout stats = p.row();
-    TextView percent = p.text("", 48, PanelUi.TEXT);
-    percent.setLetterSpacing(-.045f);
-    percent.setSingleLine();
-    percent.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    bindText(percent, () -> value(progress() * 100, 0) + "%");
-    stats.addView(percent, new LinearLayout.LayoutParams(0, p.dp(64), 1));
-    LinearLayout time = p.col();
-    TextView label = p.label("EST. REMAINING");
-    time.setGravity(Gravity.END);
-    time.addView(label);
-    TextView eta = p.text("", 22, PanelUi.TEXT);
-    bindText(eta, this::timeLeft);
-    time.addView(eta);
-    stats.addView(time);
-    add(statsGroup, stats, 64);
-    Button speed = p.parameterButton("", "speed", this::printSpeedSheet);
-    bindText(speed, () -> "Speed " + value(finite(obj("gcode_move"), "speed_factor") * 100, 0) + "%");
-    gate(speed, this::activePrint);
-    left.addView(statsGroup, new LinearLayout.LayoutParams(-1, 0, 1));
-    add(statsGroup, printProgressBar(), 8);
-    speed.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-    speed.setPaddingRelative(0, 0, 0, 0);
-    statsGroup.addView(speed, new LinearLayout.LayoutParams(-1, p.dp(48)));
-    p.gap(left, 12);
-    Button pause =
-        button(
-            jobState().equals("paused") ? "Resume" : "Pause",
-            jobState().equals("paused") ? "play" : "pause",
-            1,
-            this::pauseResume);
-    gate(pause, this::activePrint);
-    Button cancel = button("Cancel print", null, 0, this::cancelPrint);
-    gate(cancel, this::activePrint);
-    cancel.setTextColor(PanelUi.DANGER);
-    if (jobState().equals("paused")) {
-      rowButtons(
-          left,
-          button("Load", "load", 3, () -> quickFilament(true)),
-          button("Unload", "unload", 3, () -> quickFilament(false)),
-          button("Move", "move", 0, () -> openPrepare("Move")));
-      // Keep the same accessible names as the dedicated filament workflow.
-      LinearLayout actions = (LinearLayout) left.getChildAt(left.getChildCount() - 1);
-      for (int i = 0; i < actions.getChildCount(); i++) p.pad(actions.getChildAt(i), 3, 4);
-      actions.getChildAt(0).setContentDescription("Load filament");
-      actions.getChildAt(1).setContentDescription("Unload filament");
-      p.gap(left, GUTTER);
-    }
-    // Keep Pause/Resume at the same bottom position across state changes.
-    rowButtons(left, pause, cancel);
-  }
-
-  void activePrintDetails() {
-    JSONObject file = listedFile(obj("print_stats").optString("filename"));
-    if (file != null) fileDetails(file);
-    else show("Files");
+        ? "~" + duration(seconds * (1 - f) / f) + " left"
+        : "Calculating…";
   }
 
   void liveZControls(LinearLayout right) {
@@ -1692,7 +1506,7 @@ public final class MainActivity extends Activity {
   }
 
   void movePage(LinearLayout body) {
-    manualControls(body, true);
+    manualControls(body);
     p.gap(body, GUTTER);
     Button motors = button("Release motors", null, 0,
         () -> confirm("Release the motors?", "The bed may move when its motor is released.",
@@ -1700,7 +1514,11 @@ public final class MainActivity extends Activity {
     gate(motors, () -> idle() && !manual());
     Button fan = button("Part fan", null, 0, this::fanSheet);
     gate(fan, () -> ready() && !manual());
-    rowButtons(body, button("Filament", null, 0, () -> openPrepare("Filament")), motors, fan);
+    LinearLayout actions = p.row();
+    p.weighted(actions, button("Filament", "filament", 0, () -> openPrepare("Filament")), 60);
+    p.weighted(actions, motors, 60);
+    p.weighted(actions, fan, 60);
+    add(body, actions, 60);
   }
 
   boolean manualMotionAllowed() {
@@ -1708,10 +1526,6 @@ public final class MainActivity extends Activity {
   }
 
   void manualControls(LinearLayout parent) {
-    manualControls(parent, false);
-  }
-
-  void manualControls(LinearLayout parent, boolean verticalExtrusion) {
     LinearLayout motion = p.row(), xy = p.col(), z = p.col();
     LinearLayout.LayoutParams xySize = new LinearLayout.LayoutParams(0, -1, 1);
     xySize.rightMargin = p.dp(GUTTER);
@@ -1758,8 +1572,8 @@ public final class MainActivity extends Activity {
     p.gap(z, 3);
     rowButtons(xy, motionDistanceButton("XY"), motionSpeedButton("XY"));
     add(z, motionSpeedButton("Z"), 48);
-    Button retract = p.quietButton("Retract", "unload", () -> feed(-extrudeStep));
-    Button feed = p.quietButton("Feed", "load", () -> feed(extrudeStep));
+    Button retract = button("Retract", "up", 0, () -> feed(-extrudeStep));
+    Button feed = button("Feed", "down", 0, () -> feed(extrudeStep));
     // The physical phone's cutout/corner insets narrow this shared control row.
     // Preserve 48 dp targets while leaving room for each complete action label.
     p.pad(retract, 2, 4);
@@ -1769,26 +1583,20 @@ public final class MainActivity extends Activity {
     gate(retract, this::manualMotionAllowed);
     gate(feed, this::manualMotionAllowed);
     LinearLayout filament = p.col();
-    if (verticalExtrusion) {
-      LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(p.dp(104), -1);
-      size.leftMargin = p.dp(GUTTER);
-      motion.addView(filament, size);
-      TextView title = p.text("Extruder", 14, PanelUi.MUTED);
-      title.setGravity(Gravity.CENTER);
-      add(filament, title, 48);
-      p.gap(filament, GUTTER);
-      filament.addView(retract, new LinearLayout.LayoutParams(-1, 0, 1));
-      p.gap(filament, GUTTER);
-      add(filament, motionDistanceButton("E"), 48);
-      p.gap(filament, GUTTER);
-      filament.addView(feed, new LinearLayout.LayoutParams(-1, 0, 1));
-      p.gap(filament, GUTTER);
-      add(filament, motionSpeedButton("E"), 48);
-    } else {
-      p.divider(parent, GUTTER, 4);
-      rowButtons(filament, motionDistanceButton("E"), motionSpeedButton("E"), retract, feed);
-      add(parent, filament, 48);
-    }
+    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(p.dp(104), -1);
+    size.leftMargin = p.dp(GUTTER);
+    motion.addView(filament, size);
+    TextView title = p.text("Extruder", 14, PanelUi.MUTED);
+    title.setGravity(Gravity.CENTER);
+    add(filament, title, 48);
+    p.gap(filament, 3);
+    filament.addView(retract, new LinearLayout.LayoutParams(-1, 0, 1));
+    p.gap(filament, 3);
+    add(filament, motionDistanceButton("E"), 48);
+    p.gap(filament, 3);
+    filament.addView(feed, new LinearLayout.LayoutParams(-1, 0, 1));
+    p.gap(filament, 3);
+    add(filament, motionSpeedButton("E"), 48);
   }
 
   Button motionDistanceButton(String axis) {
@@ -2627,10 +2435,6 @@ public final class MainActivity extends Activity {
   }
 
   void temperatureDrag(View control, String heater) {
-    temperatureDrag(control, heater, false);
-  }
-
-  void temperatureDrag(View control, String heater, boolean vertical) {
     control.setOnTouchListener(
         new View.OnTouchListener() {
           float startPosition;
@@ -2641,7 +2445,7 @@ public final class MainActivity extends Activity {
           public boolean onTouch(View view, MotionEvent event) {
             switch (event.getActionMasked()) {
               case MotionEvent.ACTION_DOWN:
-                startPosition = vertical ? event.getRawY() : event.getRawX();
+                startPosition = event.getRawY();
                 double target = finite(obj(heater), "target");
                 start = Double.isFinite(target) ? Math.round(target / 5) * 5 : 0;
                 selected = start;
@@ -2650,7 +2454,7 @@ public final class MainActivity extends Activity {
                 view.setPressed(true);
                 return true;
               case MotionEvent.ACTION_MOVE:
-                float distance = (vertical ? event.getRawY() : event.getRawX()) - startPosition;
+                float distance = event.getRawY() - startPosition;
                 if (!sliding
                     && Math.abs(distance)
                         > ViewConfiguration.get(MainActivity.this).getScaledTouchSlop()) {

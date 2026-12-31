@@ -46,7 +46,7 @@ def main():
                             'axis_minimum':[0,0,-1.5],'axis_maximum':[120,120,120]})
         click('Prepare'); click('Filament'); click('PLA 200°'); click('Home')
         before=len(scripts())
-        click('Load filament'); wait_text('Heating to 200°')
+        click('Filament'); click('Load filament'); wait_text('Heating to 200°')
         assert scripts()[before:]==['SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200']
         capture('heat-before-load')
         click('Cancel heating')

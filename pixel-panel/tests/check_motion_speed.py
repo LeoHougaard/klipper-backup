@@ -1,4 +1,4 @@
-"""Home motion wheel, feed rates and direct print-speed editor on the emulator."""
+"""Prepare motion wheel, feed rates and direct print-speed editor on the emulator."""
 import json
 import math
 import re
@@ -42,19 +42,19 @@ def main():
               manual_probe={'is_active':False}, extruder={'temperature':200,'target':200,'can_extrude':True},
               toolhead={'homed_axes':'xyz','position':[60,60,5,0],
                         'axis_minimum':[0,0,-1.5],'axis_maximum':[120,120,120]})
-        wait_text('Ready'); click('Home')
+        wait_text('Ready'); click('Prepare')
         for axis, speed in [('XY',40),('Z',2),('E',4)]:
             click(axis + ' movement speed'); number(speed)
         click('Extrusion distance'); number(5)
         before = len(scripts())
         click('X +')
-        wait_until(lambda: len(scripts()) == before+1, 'Home XY jog')
+        wait_until(lambda: len(scripts()) == before+1, 'Prepare XY jog')
         assert 'G0 X10 F2400' in scripts()[-1]
         click('Z +')
-        wait_until(lambda: len(scripts()) == before+2, 'Home Z jog')
+        wait_until(lambda: len(scripts()) == before+2, 'Prepare Z jog')
         assert 'G0 Z0.1 F120' in scripts()[-1]
         click('Feed')
-        wait_until(lambda: len(scripts()) == before+3, 'Home E jog')
+        wait_until(lambda: len(scripts()) == before+3, 'Prepare E jog')
         assert 'G1 E5 F240' in scripts()[-1]
         root = snapshot()
         cx,cy = center(root, 'Home axes')
@@ -71,8 +71,8 @@ def main():
         # Fresh snapshot waits for the native frame; a drag must not jog.
         snapshot()
         assert len(scripts()) == before+4
-        print('PASS: Home XYZE use edited speeds; the whole wheel sector works and a drag cancels',flush=True)
-        click('Prepare')
+        print('PASS: Prepare XYZE use edited speeds; the whole wheel sector works and a drag cancels',flush=True)
+        click('Home'); click('Prepare')
         before = len(scripts())
         click('X −')
         wait_until(lambda: len(scripts()) == before+1, 'dedicated Move XY jog')

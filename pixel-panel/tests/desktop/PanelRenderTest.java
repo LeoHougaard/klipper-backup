@@ -29,13 +29,45 @@ public class PanelRenderTest {
     view.draw(new Canvas(b));
     scan(view, name);
     Assert.assertEquals(2, visibleTargets((ViewGroup) view, view, b));
-    if (java.util.Arrays.asList("heating", "paused", "Prepare", "idle", "long", "paused-camera", "filament", "warning", "cancelling", "move-warning", "More", "offline").contains(name)) {
+    if (a.overviewVisible) checkOverview();
+    if (a.overviewVisible || java.util.Arrays.asList("Prepare", "paused-camera", "filament",
+        "cancelling", "move-warning", "paused-filament", "More", "offline", "Files").contains(name)) {
       pixel(view, name, false);
       pixel(view, name, true);
     }
     try (FileOutputStream out = new FileOutputStream(name + ".png")) {
       b.compress(Bitmap.CompressFormat.PNG, 100, out);
     }
+  }
+
+  View find(View root, String label) {
+    if (root.getVisibility() != View.VISIBLE) return null;
+    if (label.contentEquals(String.valueOf(root.getContentDescription()))
+        || root instanceof TextView && label.contentEquals(((TextView) root).getText())) return root;
+    if (root instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) root;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        View match = find(group.getChildAt(i), label);
+        if (match != null) return match;
+      }
+    }
+    return null;
+  }
+
+  void checkOverview() {
+    ViewGroup columns = (ViewGroup) a.workspace.getChildAt(0);
+    Assert.assertTrue(Math.abs(columns.getChildAt(0).getWidth() - columns.getChildAt(1).getWidth()) <= 1);
+    for (String name : new String[] {"Home axes", "X +", "Feed", "Load filament", "XY movement speed"})
+      Assert.assertNull(name, find(a.workspace, name));
+    ViewGroup actions = (ViewGroup) a.emergencyButton.getParent();
+    Assert.assertEquals(5, actions.getChildCount());
+    for (int i = 0; i < 4; i++) {
+      View button = actions.getChildAt(i);
+      Assert.assertEquals(a.emergencyButton.getBottom(), button.getBottom());
+      Assert.assertTrue(Math.abs(button.getWidth() - actions.getChildAt(0).getWidth()) <= 1);
+    }
+    Assert.assertNotNull(find(a.workspace, "Set nozzle temperature"));
+    Assert.assertNotNull(find(a.workspace, "Set bed temperature"));
   }
 
   // Text can be scrolled outside its own bounds even when the measured width fits.
@@ -94,6 +126,11 @@ public class PanelRenderTest {
     c.restore();
     scan(view, name + " Pixel");
     checkBounds(view, 0, 0, width, height);
+    if (a.overviewVisible) checkOverview();
+    Rect stop = new Rect(0, 0, a.emergencyButton.getWidth(), a.emergencyButton.getHeight());
+    ((ViewGroup) view).offsetDescendantRectToMyCoords(a.emergencyButton, stop);
+    Assert.assertEquals(width - a.p.dp(8), stop.right);
+    Assert.assertEquals(height - a.p.dp(8), stop.bottom);
     decor.dispatchApplyWindowInsets(new WindowInsets.Builder().build());
     pen.setColor(Color.BLACK);
     c.drawCircle(reverse ? 2336 : 88, 540, 52, pen);
@@ -217,6 +254,9 @@ public class PanelRenderTest {
     a.status = new JSONObject(Files.readString(Paths.get("fixture.json")));
     a.show("Home", false);
     render("empty");
+    Assert.assertTrue(find(a.workspace, "Choose file").performClick());
+    Assert.assertEquals("Files", a.page);
+    a.show("Home", false);
     String file = "Drive_gear_20T.gcode";
     a.files.add(new JSONObject().put("path", file));
     a.metadata.put(file, new JSONObject().put("estimated_time", 3760).put("filament_type", "ABS"));
@@ -231,6 +271,19 @@ public class PanelRenderTest {
     Assert.assertNotSame(thumbnail, a.plateArt);
     Assert.assertEquals(Color.TRANSPARENT, a.plateArt.getPixel(0, 0));
     render("idle");
+    Assert.assertTrue(find(a.workspace, "Review print").performClick());
+    Assert.assertNotNull(find(a.activeDialog.getWindow().getDecorView(), "Start print"));
+    Assert.assertFalse(a.commandBusy);
+    a.dismissSheet();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Assert.assertTrue(find(a.workspace, "Filament").performClick());
+    Assert.assertNotNull(find(a.workspace, "Load filament"));
+    Assert.assertNotNull(find(a.workspace, "Unload filament"));
+    Assert.assertFalse(a.filamentOperation);
+    Assert.assertTrue(find(a.navigationRail, "Open Prepare").performClick());
+    Assert.assertNotNull(find(a.workspace, "Home axes"));
+    Assert.assertNotNull(find(a.workspace, "XY movement speed"));
+    a.show("Home", false);
     a.obj("extruder").put("target", 240).put("temperature", 165);
     a.obj("heater_bed").put("target", 100).put("temperature", 50);
     a.updateViews();
@@ -255,6 +308,13 @@ public class PanelRenderTest {
       a.obj("print_stats").put("state", state);
       a.show("Home", false);
       render(state);
+      if (state.equals("paused")) {
+        Assert.assertTrue(find(a.workspace, "Filament").performClick());
+        Assert.assertEquals(240, a.filamentTemperature);
+        Assert.assertFalse(a.filamentOperation);
+        Assert.assertNotNull(find(a.workspace, "Resume print"));
+        render("paused-filament");
+      }
     }
     a.obj("print_stats")
         .put("state", "paused")
@@ -276,8 +336,10 @@ public class PanelRenderTest {
     render("offline");
     a.lastError = "";
     a.seen = SystemClock.elapsedRealtime();
+    a.prepareTab = "Move";
     for (String page : new String[] {"Prepare", "Files", "More", "Camera", "Connection"}) {
       a.show(page, false);
+      if (page.equals("Prepare")) Assert.assertNotNull(find(a.workspace, "Home axes"));
       render(page);
     }
     a.show("Prepare", false);
@@ -285,14 +347,17 @@ public class PanelRenderTest {
     a.updateViews();
     render("move-warning");
     a.notice = "";
+    a.filamentTemperature = 200;
     a.prepareTab = "Filament";
     a.show("Prepare", false);
     render("filament");
+    a.obj("extruder").put("temperature", 120).put("target", 200);
     a.filamentOperation = a.filamentWaiting = true;
     a.tell("Heating the nozzle for a filament change", PanelUi.AMBER);
     a.updateViews();
     render("cancelling");
     a.filamentOperation = a.filamentWaiting = false;
+    a.obj("extruder").put("temperature", 240).put("target", 240);
     a.notice = "";
     a.prepareTab = "Bed setup";
     a.show("Prepare", false);

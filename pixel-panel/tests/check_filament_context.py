@@ -1,4 +1,4 @@
-"""Home exposes the selected filament temperature and preserves it on restart."""
+"""Filament exposes the selected filament temperature and preserves it on restart."""
 import argparse
 import json
 from pathlib import Path
@@ -21,15 +21,17 @@ def main():
               manual_probe={'is_active': False}, extruder={'temperature': 22, 'target': 0, 'can_extrude': False},
               heater_bed={'temperature': 23, 'target': 0})
         click('Home')
+        click('Filament')
         before = len(scripts())
         click('Filament temperature'); click('Use 240 °C')
         wait_until(lambda: any(n.get('content-desc') == 'Filament temperature' and n.get('text') == '240°'
-                              for n in snapshot().iter('node')), 'visible Home filament target')
+                              for n in snapshot().iter('node')), 'visible filament target')
         assert len(scripts()) == before
-        device('screenshot', str((args.output/'home-abs.png').resolve()))
+        device('screenshot', str((args.output/'filament-abs.png').resolve()))
         device('open', PACKAGE, '--relaunch', '--launch-args=--es', '--launch-args=test_endpoint',
                '--launch-args=http://127.0.0.1:18725')
         verify_fixture(18725)
+        click('Filament')
         wait_until(lambda: any(n.get('content-desc') == 'Filament temperature' and n.get('text') == '240°'
                               for n in snapshot().iter('node')), 'remembered material after restart')
         click('Load filament'); wait_text('Heating to 240°')
@@ -37,11 +39,11 @@ def main():
         click('Cancel heating')
         wait_until(lambda: scripts()[-1] == 'SET_HEATER_TEMPERATURE HEATER=extruder TARGET=0', 'cancel restoration')
         assert not any('LOAD_FILAMENT' in s for s in scripts()[before:])
-        click('Home'); click('Filament temperature'); click('Use 200 °C')
+        click('Filament temperature'); click('Use 200 °C')
         (args.output/'results.json').write_text(json.dumps({'passed': True, 'selection_inputs': 2,
             'selection_does_not_heat': True, 'restart_preserves_selection': True,
-            'home_load_uses_visible_target': True, 'physical_printer_commands': 0}, indent=2), encoding='utf-8')
-        print('PASS: two-input Home selection is visible, survives restart and controls cancellable autoheat', flush=True)
+            'load_uses_visible_target': True, 'physical_printer_commands': 0}, indent=2), encoding='utf-8')
+        print('PASS: two-input filament selection is visible, survives restart and controls cancellable autoheat', flush=True)
     finally:
         state(**original)
         click('Home')

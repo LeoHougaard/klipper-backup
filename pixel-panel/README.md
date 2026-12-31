@@ -8,25 +8,21 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
   hardware-reported safe margins for both the camera cutout and rounded corners.
-- Home: a large plate preview beside a circular XY control, center homing, a
-  separate vertical Z control, and a related extrusion/Load/Unload area. Exact
-  positions, distances and XY/Z/E speeds are editable in place. Unhomed
-  positions show a dash. White highlights primary actions and the selected tab.
-  Amber bars track heating toward the nozzle and bed targets. Level in the
-  right rail refreshes the compensated heightmap. Tap the plate for its details;
-  Preheat contains PLA/ABS presets and cooldown. Printing enlarges the model and
-  exposes print speed.
-  Load/Unload heat to the selected filament temperature, wait for thermal readiness,
-  then run the macro once. Cancel heating stops the pending operation and restores
-  its previous heater target when that target still belongs to the operation.
-  Printing keeps model identity, progress, remaining time and pause/resume together.
-  **Tune print** opens live Z, speed, flow and fan controls only when needed.
-  Nozzle/bed readings, printer status and E-stop stay in a right-side rail across
-  every screen. Tap a temperature to edit it, or drag down/up to raise/lower its
-  target in 5-degree steps. Editors open beside the rail and preserve job context.
-  A slim marker identifies the active tab. Thin lines separate the heater
-  readings and filament controls. Files and
-  Camera remain the single routes to their screens.
+- Home pairs the latest or active plate with printer status and temperatures.
+  Tap **Review print** or the model to inspect a file. **Start print** is a
+  separate action in the review. Use **Files** to choose another plate.
+  **Filament** opens the material, load and unload controls. **Preheat**
+  offers PLA and ABS presets and cooldown. **Level** refreshes the compensated
+  heightmap. Homing, position, feed and movement settings live under **Prepare**.
+- During a print the same layout shows elapsed time, progress, estimated time
+  remaining and layer count. **Pause** changes to **Resume** in place.
+  The speed shortcut becomes **Filament** while paused. **Tune print** opens
+  live Z, speed, flow and fan controls. E-stop stays at the bottom right.
+- Tap the nozzle or bed reading to edit it, or drag down/up to raise/lower the
+  target in 5-degree steps. Secondary screens keep readings in the right rail.
+  Load and unload heat to the selected filament temperature and wait for thermal
+  readiness before running the macro once. Cancel heating stops the pending
+  operation and restores the previous heater target if it still belongs to it.
 - Home shows an isometric grid behind the latest or active
   plate. The contour effect uses the slicer thumbnail, so it cannot reveal
   hidden geometry. Without a thumbnail the panel draws an empty printer.
@@ -41,7 +37,7 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   saved/rebuilt, rejected measurements, and unconfirmed completion.
   Manual motion is available idle or paused. Manual E uses Klipper's cold-extrusion
   readiness rather than automatically heating; Load/Unload own the automatic workflow.
-  The dedicated Move page uses a larger XY wheel with adjacent Z and E columns.
+  The Move page uses an XY wheel with adjacent Z and E columns.
 - Emulator review: `python pixel-panel/tests/review_server.py --serial emulator-5554`
   serves loopback controls on port 18726 and a simulated Moonraker on 18725.
   With the app already connected to that fixture, select printer state and
@@ -174,7 +170,8 @@ and nozzle editors. The PNGs in `pixel-panel/.build/desktop/` are simulated
 views. The `-left` and `-right` images apply synthetic Android insets to the
 activity using the measured Pixel corner radii and camera clearance, plus a
 24 dp gesture area. The camera circle is illustrative. Tests also check for
-visible heater targets, safe touch bounds, jog cancellation across sectors
+equal overview columns, stationary E-stop placement, navigation into file review
+and filament handling, visible heater targets, jog cancellation across sectors
 and editor placement after the cutout changes sides. Hardware, device-reported
 insets and service startup still need a device test.
 
@@ -287,10 +284,10 @@ returns to the previous page; within custom temperature entry it returns to the
 temperature editor. Cancel discards a numeric edit and returns to that context;
 Close dismisses ordinary sheets. Numeric palettes offer common axis distances,
 feed rates and filament temperatures while retaining exact entry. The selected
-filament temperature is visible beside Home Load/Unload and survives app restart.
+filament temperature appears on the Filament screen and survives app restart.
 
-Native color roles and geometry live in `PanelUi.java`. White marks primary
-actions, amber indicates heating and pauses, and red identifies E-stop.
+Native color roles and geometry live in `PanelUi.java`. Mint marks primary
+actions and the active tab, amber indicates heating and pauses, and red identifies E-stop.
 Controls use an 8 dp radius. Dialogs have 16 dp insets and an 18 dp radius.
 Material Symbols Rounded are pinned native vector resources with their license under
 `third-party/material-symbols`. The browser Device interface has its own CSS.

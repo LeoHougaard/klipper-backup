@@ -73,7 +73,7 @@ def main():
         device('record', 'start', str(video), '--scope', 'device', '--quality', 'high', '--hide-touches')
     started = time.monotonic()
     try:
-        steps = ('Filament temperature', 'Use 240 °C', 'Filament temperature', 'Cancel', 'Prepare', 'Filament', 'Home') if args.focus else (
+        steps = ('Filament', 'Filament temperature', 'Use 240 °C', 'Filament temperature', 'Cancel', 'Move', 'Home') if args.focus else (
                       'Prepare', 'Filament', 'Filament temperature', 'Cancel', 'Move',
                       'XY move distance', 'Use 1 mm', 'Home', 'Set nozzle temperature',
                       'Custom target', 'Cancel', 'Close', 'Files', 'More', 'Maintenance', 'Close', 'Home')
@@ -109,9 +109,9 @@ def main():
                    'frame_latency_definition': 'FrameCompleted minus IntendedVsync; latency is not FPS. Label-guided inspection can perturb the emulator.',
                    'physical_printer_commands': 0}
         (args.output/(args.label+'.json')).write_text(json.dumps(summary, indent=2), encoding='utf-8')
-    click('XY move distance'); click('Use 10 mm'); click('Home')
+    click('Prepare'); click('XY move distance'); click('Use 10 mm'); click('Home')
     if args.focus:
-        click('Filament temperature'); click('Use 200 °C')
+        click('Filament'); click('Filament temperature'); click('Use 200 °C'); click('Home')
     state(**original)
     print(args.label, len(ordered), 'frames; p95', summary['renderer_p95_ms'], 'ms', flush=True)
 

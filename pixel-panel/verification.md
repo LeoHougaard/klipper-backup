@@ -1,5 +1,19 @@
 # Pixel panel verification
 
+## Home layout and navigation, 2026-12-31
+
+The native desktop test rendered 61 images using the synthetic Android 15
+fixture. It checked equal Home columns, aligned action buttons and the fixed
+bottom-right E-stop in both simulated landscape orientations. It opened Files
+from the empty state and the review dialog from a stored plate, then verified
+that Start print still requires a separate action. It also opened Filament
+from idle and paused states and verified that the paused nozzle target carries
+over. Prepare exposes the motion controls.
+
+This run used no physical phone or printer. The device workflow scripts were
+updated for the new navigation and checked for syntax. The previous hardware
+measurements below remain historical evidence.
+
 ## Desktop touchscreen review, 2026-12-29
 
 Five rounds of five independent critiques informed these changes.

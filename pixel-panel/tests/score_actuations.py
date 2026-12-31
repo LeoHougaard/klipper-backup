@@ -128,8 +128,10 @@ def main():
 
     try:
         for axis, initial, target in [('XY', 10, 1), ('Z', .1, 1)]:
-            home(); set_parameter(axis + ' move distance', initial)
+            home(); click('Prepare'); set_parameter(axis + ' move distance', initial)
+            click('Home')
             t = Trace(axis + ' common jog', results)
+            t.press('Prepare')
             t.press(axis + ' move distance')
             if args.candidate:
                 t.press('Use 1 mm')
@@ -141,8 +143,10 @@ def main():
             t.save(correct_command=True)
             set_parameter(axis + ' move distance', initial)
 
-        home(); set_parameter('Extrusion distance', 5); set_parameter('E movement speed', 3)
+        home(); click('Prepare'); set_parameter('Extrusion distance', 5); set_parameter('E movement speed', 3)
+        click('Home')
         t = Trace('Exact E distance and speed', results)
+        t.press('Prepare')
         t.press('Extrusion distance'); t.number('7.5')
         t.press('E movement speed'); t.number(4)
         t.press('Feed')
@@ -178,6 +182,7 @@ def main():
             home(hot=False)
             click('Prepare'); click('Filament'); click('PLA 200°'); click('Home')
             t = Trace('Cold ' + ('Load' if load else 'Unload') + ' and cancel', results)
+            t.press('Filament')
             t.press('Load filament' if load else 'Unload filament')
             wait_text('Heating to 200°')
             assert scripts()[t.command_start:] == ['SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200']
@@ -188,6 +193,7 @@ def main():
         home(paused=True)
         click('Prepare'); click('Filament'); click('PLA 200°'); click('Home')
         t = Trace('Paused filament change and resume', results)
+        t.press('Filament')
         t.press('Unload filament')
         wait_until(lambda: 'UNLOAD_FILAMENT' in scripts()[-1], 'hot unload')
         t.press('Feed 5 mm')

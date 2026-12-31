@@ -73,22 +73,21 @@ def main():
         assert max(y[3]-y[1] for y in nav)-min(y[3]-y[1] for y in nav) <= 1, nav
         assert max(nav[i+1][1]-nav[i][3] for i in range(4))-min(nav[i+1][1]-nav[i][3] for i in range(4)) <= 1
         assert not any(n.get('text') in ('PREHEAT','Stored prints','Voron 0.2','Bed setup','RECENT PLATE') for n in root.iter('node'))
-        home = bounds(find(root,'Home axes'))
         nozzle = bounds(find(root,'Set nozzle temperature'))
+        bed = bounds(find(root,'Set bed temperature'))
         stop = bounds(find(root,'Emergency stop'))
-        assert nozzle[0] > home[2] and abs(nozzle[1]-nav[1][1]) <= 1
-        rail_x = nozzle[0]
+        rail_x = stop[0]
+        assert nozzle[0::2] == bed[0::2] and nozzle[3] < bed[1]
         assert abs(stop[3]-nav[-1][3]) <= 1
-        rail = [bounds(find(root, label)) for label in
-                ['Connection details','Set nozzle temperature','Set bed temperature','Level','Emergency stop']]
-        assert max(b[3]-b[1] for b in rail)-min(b[3]-b[1] for b in rail) <= 1
-        assert all(abs((rail[i+1][1]-rail[i][3])-(nav[1][1]-nav[0][3])) <= 1 for i in range(4))
-        assert home[3]-home[1] >= 126, home
+        actions = [bounds(find(root, label)) for label in
+                   ['Review print','Filament','Temperature presets','Level','Emergency stop']]
+        assert all(b[1::2] == stop[1::2] for b in actions)
+        assert all(a[2] < b[0] for a,b in zip(actions, actions[1:]))
         image = bounds(find(root,'Model preview'))
-        assert min(image[2]-image[0], image[3]-image[1]) >= 500, image
-        assert all(any(n.get('content-desc') == label for n in root.iter('node')) for label in
-                   ['X +','X −','Y +','Y −','XY movement speed','Z movement speed','E movement speed'])
-        print('PASS: even navigation, right-side status, no duplicate header/library/preheat labels', flush=True)
+        assert image[2] <= nozzle[0] and min(image[2]-image[0], image[3]-image[1]) >= 500, image
+        assert not any(n.get('content-desc') in ('Home axes','XY movement speed','E movement speed')
+                       for n in root.iter('node'))
+        print('PASS: Home separates the plate, aligned heater rows and common actions', flush=True)
 
         tap('Print details')
         wait_text('Print details')
@@ -106,6 +105,8 @@ def main():
         print('PASS: preview opens its details; Heat contains working ABS and cooldown controls', flush=True)
 
         before = len(scripts())
+        tap('Filament')
+        wait_text('Change filament')
         tap('Load filament')
         wait_text('Heating to 200°')
         assert scripts()[before:] == ['SET_HEATER_TEMPERATURE HEATER=extruder TARGET=200']
@@ -122,7 +123,7 @@ def main():
         assert get('/printer/objects/query?manual_probe')['status']['manual_probe']['is_active'] is False
         print('PASS: cold Load heats without extruding, cancellation restores target, and Level refreshes only the compensated mesh', flush=True)
 
-        # Vertical gestures on the side rail still commit only once on release.
+        # Vertical gestures on the temperature rows still commit only once on release.
         x,y,r,b = nozzle
         before = len(scripts())
         if AGENT_DEVICE_COMMAND: device('gesture', 'pan', str((x+r)//2), str((y+b)//2), '0', '168', '450')
@@ -183,8 +184,9 @@ def main():
         root = capture('05-paused')
         assert not any(n.get('text') == 'Ready to resume' for n in root.iter('node'))
         before = len(scripts())
-        tap('Load filament')
+        tap('Filament')
         wait_text('Change filament')
+        tap('Load filament')
         wait_until(lambda: len(scripts()) == before+1, 'hot Load shortcut')
         assert 'LOAD_FILAMENT\n' in scripts()[-1]
         tap('Unload filament')
@@ -203,7 +205,10 @@ def main():
                   extruder={'temperature':22,'target':0,'can_extrude':False})
         wait_text('Ready')
         tap('Prepare')
-        capture('07-move')
+        move = capture('07-move')
+        assert all(any(n.get('content-desc') == label for n in move.iter('node')) for label in
+                   ['Home axes','X +','X −','Y +','Y −','XY movement speed','Z movement speed','E movement speed'])
+        assert bounds(find(move,'Emergency stop')) == stop
         assert not any(n.get('text') == 'Bed setup' for n in snapshot().iter('node'))
         tap('More')
         tap('Maintenance')

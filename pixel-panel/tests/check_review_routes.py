@@ -20,7 +20,7 @@ def main():
         ('front','calibration','Front paper contact'),
         ('rear','calibration','Rear paper contact'),
         ('idle','files','Search stored prints'),
-        ('idle','home','Home axes'),
+        ('idle','home','Filament'),
     ]
     results = []
     for state, screen, expected in cases:
