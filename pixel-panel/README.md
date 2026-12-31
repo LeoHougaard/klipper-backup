@@ -4,6 +4,15 @@ An unrooted Android printer display for Leo's Voron V0.2r1. Development prototyp
 not yet a completed portable-printer deployment. Android 12+; the reference phone
 is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 
+## Pixel build
+
+For the phone, use `.build/Voron-Pixel.apk` (0.3.11, code 15). Install it as
+an update over the existing app to retain the connection settings. Leave the
+current Home app in place on a shared Pixel. Open **More → Startup** to check
+the version and build type. If local network access is denied, **Home → App
+settings → Permissions** takes you to Android's controls. Return to Voron to
+reconnect.
+
 ## Current app
 
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
@@ -215,7 +224,12 @@ python pixel-panel/build.py
 work in `%LOCALAPPDATA%/VoronPanel/`, outside OneDrive's synchronized directory,
 which can reject recursive build-directory cleanup. The resulting development
 APK is copied to `.build/Voron.apk`. The signing key is outside the repository.
-This APK is debuggable for testing; disable that flag for a release build.
+The same command signs `.build/Voron-Pixel.apk` with the same local key, using
+the checked-in manifest with debugging off. Only the development APK accepts
+the emulator's `test_endpoint` override and supports the `run-as` checks in
+`check_gateway.py` and `check_printer_readiness.py`. Use the development APK
+for all emulator workflows. Append `-Ppixel` to the Gradle render command
+to check the phone resources and manifest with the same synthetic data.
 
 ```powershell
 # Already-open review emulator connected to a loopback fixture on port 18725:

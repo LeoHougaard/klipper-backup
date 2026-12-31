@@ -52,7 +52,21 @@ public final class MainActivity extends Activity {
   int calibrationResultColor = PanelUi.ACCENT;
   LinearLayout workspace, navigationRail, dialogFooter;
   Dialog activeDialog;
-  final ArrayDeque<String> pageHistory = new ArrayDeque<>();
+  static final class Destination {
+    final String page, tab;
+
+    Destination(String page, String tab) {
+      this.page = page;
+      this.tab = tab;
+    }
+
+    boolean matches(String next, String nextTab) {
+      return page.equals(next) && (!page.equals("Prepare") || tab.equals(nextTab));
+    }
+  }
+
+  final ArrayDeque<Destination> pageHistory = new ArrayDeque<>();
+  boolean localAccessDenied;
   boolean navigatingBack, emergencyShutdownObserved;
   Button emergencyButton, dialogClose;
   int sideInset, screenTopInset, screenBottomInset, sheetWidthDp;
@@ -144,21 +158,34 @@ public final class MainActivity extends Activity {
           if (activeDialog != null) positionSheet(activeDialog);
           return insets;
         });
+    localAccessDenied = needsLocalAccess();
     show("Home");
     if (Build.VERSION.SDK_INT >= 33)
       getOnBackInvokedDispatcher()
           .registerOnBackInvokedCallback(
               android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
-    if (Build.VERSION.SDK_INT >= 37
-        && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
-            != PackageManager.PERMISSION_GRANTED)
-      requestPermissions(new String[] {Manifest.permission.ACCESS_LOCAL_NETWORK}, 12);
+    if (localAccessDenied) requestPermissions(new String[] {Manifest.permission.ACCESS_LOCAL_NETWORK}, 12);
+  }
+
+  boolean needsLocalAccess() {
+    return Build.VERSION.SDK_INT >= 37
+        && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED;
+  }
+
+  void refreshLocalAccess() {
+    boolean denied = needsLocalAccess();
+    if (localAccessDenied == denied) return;
+    localAccessDenied = denied;
+    seen = lastPoll = 0;
+    lastError = "";
+    updateViews();
   }
 
   @Override
   protected void onResume() {
     super.onResume();
     resumed = true;
+    refreshLocalAccess();
     ui.removeCallbacks(heartbeat);
     ui.post(heartbeat);
     startConnection();
@@ -194,12 +221,18 @@ public final class MainActivity extends Activity {
 
   @Override
   public void onBackPressed() {
-    if (!pageHistory.isEmpty()) {
-      navigatingBack = true;
-      show(pageHistory.removeLast());
+    if (pageHistory.isEmpty() && page.equals("Home")) {
+      moveTaskToBack(true);
+      return;
+    }
+    Destination previous = pageHistory.pollLast();
+    navigatingBack = true;
+    try {
+      if (previous != null && previous.page.equals("Prepare")) openPrepare(previous.tab);
+      else show(previous == null ? "Home" : previous.page);
+    } finally {
       navigatingBack = false;
-    } else if (!page.equals("Home")) show("Home");
-    else moveTaskToBack(true);
+    }
   }
 
   @Override
@@ -326,6 +359,7 @@ public final class MainActivity extends Activity {
   }
 
   String stateTitle() {
+    if (!fresh() && localAccessDenied) return "No access";
     if (!fresh()) return connecting() ? "Connecting" : "Disconnected";
     if (!engine().equals("ready"))
       return engine().equals("shutdown")
@@ -342,6 +376,7 @@ public final class MainActivity extends Activity {
   }
 
   String mode() {
+    if (!fresh() && localAccessDenied) return "unavailable:permission";
     if (!ready())
       return "unavailable:"
           + (fresh() ? engine() : connecting() ? "connecting" : "disconnected");
@@ -504,16 +539,27 @@ public final class MainActivity extends Activity {
   }
 
   void show(String next, boolean animate) {
+    show(next, animate, prepareTab);
+  }
+
+  void show(String next, boolean animate, String tabName) {
     if (panel == null) buildPanel();
     panel.finishMotion();
     if (filamentOperation && !next.equals("Prepare")) filamentCancelled = true;
-    if (!next.equals(page)) {
+    Destination current = new Destination(page, prepareTab);
+    if (!current.matches(next, tabName)) {
       hideKeyboard();
       if (!navigatingBack) {
-        if (pageHistory.size() >= 12) pageHistory.removeFirst();
-        pageHistory.addLast(page);
+        // The visible return button and Android Back should unwind the same path.
+        if (!pageHistory.isEmpty() && pageHistory.peekLast().matches(next, tabName)) {
+          pageHistory.removeLast();
+        } else {
+          if (pageHistory.size() >= 12) pageHistory.removeFirst();
+          pageHistory.addLast(current);
+        }
       }
     }
+    prepareTab = tabName;
     page = next;
     pageGeneration++;
     bindings.clear();
@@ -722,7 +768,7 @@ public final class MainActivity extends Activity {
       address.setMaxLines(2);
       add(right, address, 40);
       statusLine(right, "Pixel sharing", () -> ConnectionService.running ? "On" : "Off");
-      statusLine(right, "Moonraker", () -> fresh() ? "Responding"
+      statusLine(right, "Moonraker", () -> fresh() ? "Responding" : localAccessDenied ? "No access"
           : connecting() ? "Waiting…" : "No response");
       statusLine(right, "Klipper", () -> fresh() ? engine() : "Unknown");
       p.gap(right, 14);
@@ -1119,6 +1165,22 @@ public final class MainActivity extends Activity {
       body.addView(printer, new LinearLayout.LayoutParams(-1, 0, 1));
       p.gap(body, 12);
     }
+    if (!fresh() && localAccessDenied) {
+      body.addView(p.heading("Local network access"));
+      p.gap(body, 10);
+      subtext(body, "Allow Voron to reach the printer on your network. Open Permissions in App settings, then return here to reconnect.");
+      p.gap(body, 16);
+      actionRow.addView(button("App settings", null, 1, () -> {
+        try {
+          startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+              Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException e) {
+          openSettings(Settings.ACTION_APPLICATION_SETTINGS);
+        }
+      }));
+      actionRow.addView(button("Join Wi-Fi", "wifi", 0, () -> openSettings(Settings.ACTION_WIFI_SETTINGS)));
+      return;
+    }
     body.addView(p.heading(fresh() ? "Printer stopped"
         : connecting() ? "Connecting to Voron…" : "Printer unavailable"));
     p.gap(body, 10);
@@ -1378,8 +1440,7 @@ public final class MainActivity extends Activity {
       if (Double.isFinite(target) && target > 0) rememberFilamentTemperature((int) Math.round(target));
     }
     boolean changed = !page.equals("Prepare") || !prepareTab.equals(tab);
-    prepareTab = tab;
-    if (changed) show("Prepare", true); else updateViews();
+    if (changed) show("Prepare", true, tab); else updateViews();
   }
 
   void prepare() {
@@ -2573,8 +2634,13 @@ public final class MainActivity extends Activity {
     slider.setMax((int) Math.ceil(limit / tick) - firstTick);
     Button apply = button("", "check", 1, () -> accept.accept(draft[0]));
     dialogGate(apply, () -> quick || (position ? manualMotionAllowed() : ready() && !manual()));
+    String delta = trimNumber(tick) + (unit.equals("°C") ? "°" : "");
+    Button minus = p.button("−" + delta, null, 0);
+    Button plus = p.button("+" + delta, null, 0);
     DoubleConsumer select = v -> {
-      double n = Math.max(min, Math.min(max, Math.round(v * 10000) / 10000d));
+      double n = Math.max(min, Math.min(limit, Math.round(v * 10000) / 10000d));
+      minus.setEnabled(n > min);
+      plus.setEnabled(n < limit);
       draft[0] = n;
       String label = trimNumber(n) + suffix;
       number.setText(label);
@@ -2584,9 +2650,8 @@ public final class MainActivity extends Activity {
       slider.setStateDescription(label);
       values.forEach((b, preset) -> PanelUi.selection(b, n == preset, p));
     };
-    String delta = trimNumber(tick) + (unit.equals("°C") ? "°" : "");
-    Button minus = button("−" + delta, null, 0, () -> select.accept(draft[0] - tick));
-    Button plus = button("+" + delta, null, 0, () -> select.accept(draft[0] + tick));
+    minus.setOnClickListener(v -> select.accept(draft[0] - tick));
+    plus.setOnClickListener(v -> select.accept(draft[0] + tick));
     adjust.addView(minus, new LinearLayout.LayoutParams(p.dp(80), -1));
     adjust.addView(number, new LinearLayout.LayoutParams(0, -1, 1));
     adjust.addView(plus, new LinearLayout.LayoutParams(p.dp(80), -1));
@@ -3455,10 +3520,7 @@ public final class MainActivity extends Activity {
         ConnectionService.toggleHotspot(this);
       else tell("Allow nearby Wi-Fi access to create an offline network", PanelUi.AMBER);
     }
-    if (request == 12) {
-      seen = 0;
-      lastPoll = 0;
-    }
+    if (request == 12) refreshLocalAccess();
   }
 
   void menuRow(LinearLayout parent, String title, String subtitle, String icon, Runnable action) {
@@ -3571,6 +3633,7 @@ public final class MainActivity extends Activity {
         () ->
             fresh()
                 ? "Printer: " + stateTitle()
+                : localAccessDenied ? "Allow local network access in App settings."
                 : lastError.isEmpty()
                     ? "Connecting…"
                     : "Printer unavailable. Check its address and power.");
@@ -3885,17 +3948,24 @@ public final class MainActivity extends Activity {
     restore.setChecked(getSharedPreferences("panel", 0).getBoolean("monitor_on_open", false));
     restore.setOnCheckedChangeListener((b, on) ->
         getSharedPreferences("panel", 0).edit().putBoolean("monitor_on_open", on).apply());
-    body.addView(restore);
+    add(body, restore, 48);
     p.gap(body, 12);
     subtext(
         body,
-        "On the dedicated printer phone, Voron can be the Home app. Keep the development Pixel's"
-            + " current Home app and PIN unchanged. Automatic USB and cold-boot recovery still need"
-            + " hardware verification.");
+        "Choose Voron as your Home app only on a dedicated printer display. On a shared phone,"
+            + " keep your usual launcher and open Voron from the app drawer.");
     p.gap(body, 16);
     add(
         body,
         button("Choose Home app", "home", 0, () -> openSettings(Settings.ACTION_HOME_SETTINGS)),
         48);
+    try {
+      String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+      boolean debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+      p.gap(body, 16);
+      subtext(body, "Voron " + version + (debug ? " · Development" : " · Pixel"));
+    } catch (PackageManager.NameNotFoundException ignored) {
+      // The display controls also work without package metadata.
+    }
   }
 }

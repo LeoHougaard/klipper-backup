@@ -319,7 +319,19 @@ public class PanelRenderTest {
     Intent i = new Intent().putExtra("test_endpoint", "http://127.0.0.1:18725");
     // Stop at create. Resuming would start polling and the gateway service.
     a = Robolectric.buildActivity(MainActivity.class, i).create().get();
+    boolean pixel = Boolean.getBoolean("panel.pixel");
+    Assert.assertEquals(!pixel, a.client.base.equals(i.getStringExtra("test_endpoint")));
     a.client = new PrinterClient("http://127.0.0.1:18725", "");
+    int launcher = a.getResources().getIdentifier("panel_launcher", "mipmap", a.getPackageName());
+    android.graphics.drawable.Drawable icon = a.getDrawable(launcher);
+    Assert.assertTrue(icon instanceof android.graphics.drawable.AdaptiveIconDrawable);
+    Assert.assertNotNull(((android.graphics.drawable.AdaptiveIconDrawable) icon).getMonochrome());
+    Bitmap badge = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+    icon.setBounds(0, 0, 192, 192);
+    icon.draw(new Canvas(badge));
+    try (FileOutputStream out = new FileOutputStream("launcher.png")) {
+      badge.compress(Bitmap.CompressFormat.PNG, 100, out);
+    }
     a.filesFetching = true; // Suppress file network requests, including on the Files page.
     a.seen = SystemClock.elapsedRealtime();
     a.status = new JSONObject(Files.readString(Paths.get("fixture.json")));
@@ -343,6 +355,33 @@ public class PanelRenderTest {
     Assert.assertEquals(Color.TRANSPARENT, a.plateArt.getPixel(0, 0));
     render("idle");
     checkMotion();
+    a.pageHistory.clear();
+    a.openPrepare("Move");
+    a.openPrepare("Filament");
+    a.onBackPressed();
+    Assert.assertEquals("Prepare", a.page);
+    Assert.assertEquals("Move", a.prepareTab);
+    a.openPrepare("Filament");
+    Assert.assertTrue(find(a.workspace, "Move").performClick());
+    a.onBackPressed();
+    Assert.assertEquals("Home", a.page);
+    Assert.assertTrue(a.pageHistory.isEmpty());
+    a.show("More");
+    Assert.assertTrue(find(a.workspace, "Startup").performClick());
+    renderSheet("startup");
+    a.dismissSheet();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    a.openPrepare("Bed setup");
+    a.show("Files");
+    a.openPrepare("Move");
+    a.onBackPressed();
+    Assert.assertEquals("Files", a.page);
+    a.onBackPressed();
+    Assert.assertEquals("Bed setup", a.prepareTab);
+    a.onBackPressed();
+    Assert.assertEquals("More", a.page);
+    a.onBackPressed();
+    Assert.assertEquals("Home", a.page);
     Assert.assertTrue(find(a.actionRow, "Review print").performClick());
     Assert.assertNotNull(find(a.activeDialog.getWindow().getDecorView(), "Start print"));
     Assert.assertFalse(a.commandBusy);
@@ -406,6 +445,16 @@ public class PanelRenderTest {
     a.lastError = "Network unavailable";
     a.show("Home", false);
     render("offline");
+    a.localAccessDenied = true;
+    a.updateViews();
+    render("permission");
+    Assert.assertTrue(find(a.actionRow, "App settings").performClick());
+    Intent settings = Shadows.shadowOf(a).getNextStartedActivity();
+    Assert.assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings.getAction());
+    Assert.assertEquals("package:" + a.getPackageName(), settings.getDataString());
+    a.refreshLocalAccess();
+    Assert.assertFalse(a.localAccessDenied);
+    Assert.assertEquals("unavailable:connecting", a.homeMode);
     a.lastError = "";
     a.seen = SystemClock.elapsedRealtime();
     a.prepareTab = "Move";
@@ -417,6 +466,15 @@ public class PanelRenderTest {
     a.show("Prepare", false);
     Assert.assertTrue(find(a.workspace, "Z move distance").performClick());
     renderSheet("step-picker");
+    View step = a.activeDialog.getWindow().getDecorView();
+    SeekBar zSlider = (SeekBar) find(step, "Z move distance slider");
+    tap(zSlider, zSlider.getWidth() / 2f, zSlider.getHeight() / 2f,
+        zSlider.getWidth() - 1, zSlider.getHeight() / 2f);
+    Assert.assertFalse(find(step, "+0.01").isEnabled());
+    Assert.assertNotNull(find(step, "Apply 10 mm"));
+    Assert.assertTrue(find(step, "−0.01").performClick());
+    Assert.assertTrue(find(step, "+0.01").isEnabled());
+    Assert.assertNotNull(find(step, "Apply 9.99 mm"));
     Assert.assertTrue(find(a.activeDialog.getWindow().getDecorView(), "Use 1 mm").performClick());
     Assert.assertEquals(1, a.zStep, 0);
     Assert.assertEquals(10, a.xyStep, 0);
@@ -487,6 +545,7 @@ public class PanelRenderTest {
     Assert.assertEquals(240, a.obj("extruder").getDouble("target"), 0);
     Assert.assertTrue(find(picker, "Off").performClick());
     Assert.assertNotNull(find(picker, "Set 0°"));
+    Assert.assertFalse(find(picker, "−1°").isEnabled());
     Assert.assertTrue(find(picker, "200°").performClick());
     Assert.assertNotNull(find(picker, "Set 200°"));
     Assert.assertTrue(find(picker, "+1°").performClick());

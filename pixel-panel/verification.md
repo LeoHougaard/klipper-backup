@@ -1,5 +1,20 @@
 # Pixel panel verification
 
+## Pixel update 0.3.11, 2026-12-31
+
+The signed Pixel and development packages passed Android signature and
+alignment checks. Both use the package name and signer from the archived
+0.3.10 APK in `ui-history/versions/pass-27`. The Pixel APK has debugging off.
+The desktop test checks that only the development build honors the fixture
+endpoint extra, then injects synthetic data without starting the services.
+
+Robolectric on Android 15 exercised the adaptive launcher artwork, Startup
+sheet, nested Back navigation, adjustment limits, and both cutout positions
+at the Pixel's 2424 × 1080 geometry. The denied-access test simulated the
+permission state and checked the app-specific Settings intent and recovery UI.
+The Android 17 permission prompt, actual install, persistent settings and live
+connectivity remain unverified for 0.3.11. No phone or printer was used.
+
 ## Touch value selection, 2026-12-31
 
 The Android 15 desktop render test exercised a Z distance preset, extrusion

@@ -189,6 +189,12 @@ final class PanelUi {
   }
 
   Button button(String title, String icon, int style, Runnable click) {
+    Button v = button(title, icon, style);
+    v.setOnClickListener(view -> click.run());
+    return v;
+  }
+
+  Button button(String title, String icon, int style) {
     Button v = new QuietButton(context);
     v.setAllCaps(false);
     v.setText(title);
@@ -213,7 +219,6 @@ final class PanelUi {
       v.setCompoundDrawables(d, null, null, null);
       v.setCompoundDrawablePadding(dp(8));
     }
-    v.setOnClickListener(view -> click.run());
     return v;
   }
 

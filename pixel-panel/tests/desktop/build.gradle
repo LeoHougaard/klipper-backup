@@ -22,6 +22,7 @@ dependencies {
     runner 'org.ow2.asm:asm-commons:9.9'
 }
 
+def pixel = providers.gradleProperty('pixel').isPresent()
 def panel = file('../..')
 def output = file('../../.build/desktop')
 layout.buildDirectory.set(file('../../.build/desktop-gradle'))
@@ -44,6 +45,7 @@ tasks.register('render', JavaExec) {
     jvmArgs '--add-opens=java.base/java.io=ALL-UNNAMED', '-XX:ActiveProcessorCount=2', '-Xmx640m'
     doFirst {
         output.mkdirs()
+        systemProperty 'panel.pixel', pixel
         def jars = configurations.runner.files.collect { dep ->
             if (!dep.name.endsWith('.aar')) return dep
             def jar = new File(output, dep.name + '.jar')
@@ -55,10 +57,10 @@ tasks.register('render', JavaExec) {
             jars.find { it.name.startsWith('android-all-instrumented-') }.parent
         def config = new File(output, 'com/android/tools/test_config.properties')
         config.parentFile.mkdirs()
-        config.text = '''android_resource_apk=../Voron.apk
-android_merged_manifest=../../app/AndroidManifest.xml
+        config.text = """android_resource_apk=../${pixel ? 'Voron-Pixel.apk' : 'Voron.apk'}
+android_merged_manifest=${pixel ? '../../app' : '../dev'}/AndroidManifest.xml
 android_custom_package=dev.leo.voronpanel
-'''
+"""
         providers.exec {
             workingDir file('..')
             commandLine 'python', '-c', '''import json

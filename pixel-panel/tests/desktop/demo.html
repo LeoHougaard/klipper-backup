@@ -382,6 +382,10 @@
         width: 80px;
         font-size: 15px;
       }
+      #sheet .delta:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
       #sheet .readout {
         flex: 1;
         font-size: 28px;
@@ -630,9 +634,9 @@
         let draft = initial;
         const limit = Math.min(max, Math.max(cap, initial));
         const adjust = row();
-        button(adjust, '−' + tick + (unit === '°C' ? '°' : ''), () => select(draft - tick), 'delta');
+        const minus = button(adjust, '−' + tick + (unit === '°C' ? '°' : ''), () => select(draft - tick), 'delta');
         const out = el(adjust, 'output', 'readout');
-        button(adjust, '+' + tick + (unit === '°C' ? '°' : ''), () => select(draft + tick), 'delta');
+        const plus = button(adjust, '+' + tick + (unit === '°C' ? '°' : ''), () => select(draft + tick), 'delta');
         const slider = el(sheet, 'input', 'track');
         slider.type = 'range';
         slider.min = Math.floor(min / tick);
@@ -687,7 +691,9 @@
         });
         const apply = button(actions, '', () => commit(draft), 'primary');
         function select(n) {
-          draft = clamp(+n.toFixed(4), min, max);
+          draft = clamp(+n.toFixed(4), min, limit);
+          minus.disabled = draft <= min;
+          plus.disabled = draft >= limit;
           slider.value = Math.round(draft / tick);
           out.textContent = draft + suffix;
           slider.setAttribute('aria-valuetext', out.textContent);
@@ -716,6 +722,7 @@
         }
         select(initial);
       }
+      const backStack = [];
       function reset(job = 'idle', start = 'Home') {
         clearTimeout(heatTimer);
         s = {
@@ -742,6 +749,7 @@
         };
         if (active()) Object.assign(s, { nozzle: 240, bed: 100, material: 240 });
         show(start);
+        backStack.length = 0;
       }
       $('reset').onclick = () => reset();
       $('scene').onchange = (e) => reset(e.target.value);
@@ -767,7 +775,7 @@
           return;
         }
         if (e.target.matches('select,input')) return;
-        if (e.key === 'Escape') show(tabs[tabOf(current)]);
+        if (e.key === 'Escape') show(backStack.pop() || 'Home', true);
         if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
           e.preventDefault();
           show(tabs[clamp(tabOf(current) + (e.key === 'ArrowDown' ? 1 : -1), 0, 4)]);
@@ -777,7 +785,7 @@
       function refresh() {
         show(current);
       }
-      function show(next) {
+      function show(next, back = false) {
         close();
         $('toast').hidden = true;
         deck.getAnimations({ subtree: true }).forEach((a) => a.finish());
@@ -787,6 +795,13 @@
         const priorFeed = old?.querySelector('.feed');
         if (priorFeed) priorFeed.style.visibility = '';
         const changed = old && current !== next;
+        if (changed && !back) {
+          if (backStack.at(-1) === next) backStack.pop();
+          else {
+            if (backStack.length >= 12) backStack.shift();
+            backStack.push(current);
+          }
+        }
         current = next;
         $('scene').value = s.job;
         const key =

@@ -1,8 +1,21 @@
 # Printer connection and readiness
 
-## Installed and verified
+## Prepared update · 2026-12-31
 
-The development Pixel 10 now has Voron **0.3.10 (code 14)**. Its installed APK
+**0.3.11 (code 15)** is built locally as `.build/Voron-Pixel.apk`. Its package
+name and signing certificate match the archived APK from the installation
+below. Update in place to retain app data. The phone build disables debugging,
+including the emulator endpoint override and Android `run-as`. The separate
+`.build/Voron.apk` remains available for development.
+
+This update has only been checked on desktop. When the phone is available for
+testing, check **More → Startup** for **Voron 0.3.11 · Pixel**, allow local
+network access and verify the existing printer address and fresh readings.
+Keep the current launcher and PIN. No printer motion is needed for this check.
+
+## Last verified installation · 0.3.10
+
+The development Pixel 10 was running Voron **0.3.10 (code 14)**. Its installed APK
 matches the verified build. The previous 0.3.3 APK is backed up outside Git at
 `%LOCALAPPDATA%/VoronPanel/deployment-backups/2026-11-12/`.
 Existing app data and the saved connection were preserved. The PIN, launcher
@@ -52,7 +65,7 @@ the Pi continues executing an existing print independently.
 
 ## Remaining acceptance checks
 
-The phone is unlocked. Home and Prepare were checked against the live printer;
+At the previous check, the phone was unlocked. Home and Prepare were checked against the live printer;
 Feed/Retract padding now fits the real phone's safe margins. Authenticated live
 camera frames were verified over LAN, then the camera was stopped with the light
 off. No camera image was saved. The saved encrypted unlock credential verifies;
