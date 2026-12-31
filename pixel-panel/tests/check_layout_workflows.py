@@ -83,7 +83,11 @@ def main():
         actions = [bounds(find(root, label)) for label in
                    ['Review print','Filament','Temperature presets','Level','Emergency stop']]
         assert all(b[1::2] == stop[1::2] for b in actions)
-        assert all(a[2] < b[0] for a,b in zip(actions, actions[1:]))
+        assert nav[0][0] == actions[0][0] and bed[2] == stop[2]
+        gaps = [b[0]-a[2] for a,b in zip(actions, actions[1:])]
+        assert min(gaps) > 0 and max(gaps)-min(gaps) <= 1
+        assert abs(stop[1]-nav[-1][3]-gaps[0]) <= 1
+        assert abs(bounds(find(root,'Print details'))[2] - actions[2][2]) <= 1
         image = bounds(find(root,'Model preview'))
         assert image[2] <= nozzle[0] and min(image[2]-image[0], image[3]-image[1]) >= 500, image
         assert not any(n.get('content-desc') in ('Home axes','XY movement speed','E movement speed')

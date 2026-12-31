@@ -7,9 +7,9 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 ## Current app
 
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
-  equal left and right margins based on the larger camera inset. The bottom
-  actions extend toward the rounded corners only when Android reports the
-  camera above them. Navigation and E-stop keep their positions across pages.
+  equal left and right margins based on the larger camera inset. The entire
+  screen uses one safe rectangle, including the bottom actions. Navigation
+  and E-stop keep their positions across pages.
 - Home pairs the latest or active plate with printer status and temperatures.
   The model and its filename form one target. Nozzle and bed readings sit
   side by side with their targets directly below their labels.
@@ -175,7 +175,7 @@ views. The `-left` and `-right` images apply synthetic Android insets to the
 activity using the measured Pixel corner radii and camera clearance, plus a
 24 dp gesture area. The camera circle is illustrative. Each pair must be
 pixel-identical. Use the left set alone for a consistent walkthrough.
-Tests also check for equal overview columns, fixed navigation and E-stop
+Tests also check the alignment of the plate and action row, fixed navigation and E-stop
 placement, cutout clearance, navigation into file review
 and filament handling, visible heater targets, jog cancellation across sectors
 and editor placement after the cutout changes sides. Hardware, device-reported
@@ -294,7 +294,11 @@ filament temperature appears on the Filament screen and survives app restart.
 
 Native color roles and geometry live in `PanelUi.java`. Mint marks primary
 actions and the active tab, amber indicates heating and pauses, and red identifies E-stop.
-Controls use an 8 dp radius. Dialogs have 16 dp insets and an 18 dp radius.
+Home uses ten columns with 8 dp gutters. Navigation takes one column, the
+plate takes five, and printer status takes four. Each Home action spans two
+columns. The navigation strip, plate button and other rectangular controls
+use a 12 dp radius. Dialogs add their 16 dp inset to this radius so the
+inner and outer curves share a center.
 Material Symbols Rounded are pinned native vector resources with their license under
 `third-party/material-symbols`. The browser Device interface has its own CSS.
 

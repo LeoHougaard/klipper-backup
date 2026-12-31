@@ -12,8 +12,15 @@ final class PlateView extends View {
   private Bitmap model;
   private Shader sky;
 
+  private final int edgeColor;
+
   PlateView(Context context) {
+    this(context, PanelUi.SURFACE);
+  }
+
+  PlateView(Context context, int edgeColor) {
     super(context);
+    this.edgeColor = edgeColor;
     setContentDescription("Model preview");
   }
 
@@ -66,7 +73,7 @@ final class PlateView extends View {
               .5f * h,
               .5f * Math.min(w, h),
               0xff272b30,
-              PanelUi.SURFACE,
+              edgeColor,
               Shader.TileMode.CLAMP);
   }
 

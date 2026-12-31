@@ -28,10 +28,11 @@ final class PanelUi {
       AMBER = 0xffffc67c,
       DISABLED = 0xff81868e;
   static final int RIPPLE = 0x33a8b9cf;
-  static final int CONTROL_RADIUS = 8,
+  static final int GUTTER = 8,
+      CONTROL_RADIUS = 12,
       CARD_INSET = 12,
       SHEET_INSET = 16,
-      SHEET_RADIUS = 18;
+      SHEET_RADIUS = CONTROL_RADIUS + SHEET_INSET;
   final Context context;
 
   PanelUi(Context c) {
@@ -69,6 +70,57 @@ final class PanelUi {
     // measurement pass, which multiplies through nested weighted controls.
     v.setBaselineAligned(false);
     v.setGravity(Gravity.CENTER_VERTICAL);
+    return v;
+  }
+
+  // Adjacent spans share one gutter. Round cumulative edges, never individual
+  // column widths, so the outer edges stay flush even at fractional densities.
+  static int boundary(int width, int gap, int span, int total) {
+    return Math.round((width + gap) * (float) span / total);
+  }
+
+  LinearLayout grid(int... spans) {
+    int gap = dp(GUTTER);
+    LinearLayout row = new LinearLayout(context) {
+      @Override protected void onMeasure(int width, int height) {
+        int total = 0, used = 0, start = 0;
+        for (int span : spans) total += span;
+        for (int i = 0; i < getChildCount(); i++) {
+          used += spans[i];
+          int end = boundary(MeasureSpec.getSize(width), gap, used, total);
+          LayoutParams lp = (LayoutParams) getChildAt(i).getLayoutParams();
+          lp.height = LayoutParams.MATCH_PARENT;
+          lp.leftMargin = i == 0 ? 0 : gap;
+          lp.width = end - start - gap;
+          start = end;
+        }
+        super.onMeasure(width, height);
+      }
+    };
+    row.setBaselineAligned(false);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    return row;
+  }
+
+  // Software bitmap renders do not implement Android's hardware outline clip.
+  LinearLayout roundedColumn() {
+    LinearLayout v = new LinearLayout(context) {
+      final Path clip = new Path();
+      @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        super.onSizeChanged(w, h, oldW, oldH);
+        clip.reset();
+        clip.addRoundRect(0, 0, w, h, dp(CONTROL_RADIUS), dp(CONTROL_RADIUS), Path.Direction.CW);
+      }
+      @Override protected void dispatchDraw(Canvas canvas) {
+        int save = canvas.save();
+        if (!canvas.isHardwareAccelerated()) canvas.clipPath(clip);
+        super.dispatchDraw(canvas);
+        canvas.restoreToCount(save);
+      }
+    };
+    v.setOrientation(LinearLayout.VERTICAL);
+    v.setBackground(shape(SURFACE, CONTROL_RADIUS));
+    v.setClipToOutline(true);
     return v;
   }
 
@@ -202,7 +254,7 @@ final class PanelUi {
   void weighted(LinearLayout parent, View v, int height) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, height < 0 ? height : dp(height), 1);
     // Keep gutters between controls only.
-    if (parent.getChildCount() > 0) lp.leftMargin = dp(8);
+    if (parent.getChildCount() > 0) lp.leftMargin = dp(GUTTER);
     parent.addView(v, lp);
   }
 

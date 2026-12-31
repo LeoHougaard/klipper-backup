@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
   final ExecutorService fileReads = Executors.newSingleThreadExecutor();
   final ArrayList<Runnable> bindings = new ArrayList<>(), dialogBindings = new ArrayList<>();
   final ArrayList<View> persistentControls = new ArrayList<>();
-  static final int STATUS_WIDTH = 128, GUTTER = 8, ACTION_HEIGHT = 60;
+  static final int GUTTER = PanelUi.GUTTER, ACTION_HEIGHT = 60;
   PanelUi p;
   PrinterClient client;
   JSONObject status = new JSONObject();
@@ -55,8 +55,7 @@ public final class MainActivity extends Activity {
   boolean navigatingBack, emergencyShutdownObserved;
   Button emergencyButton, dialogClose;
   int sideInset, screenTopInset, screenBottomInset, sheetWidthDp;
-  LinearLayout contentRow, actionRow;
-  int middleInset;
+  LinearLayout actionRow;
   double xyStep = 10, zStep = .1, extrudeStep = 5, paperStep = .025;
   double xySpeed = 20, zSpeed = 5, extrudeSpeed = 3;
   boolean calibrationRequested;
@@ -127,7 +126,7 @@ public final class MainActivity extends Activity {
           screenBottomInset = Math.max(Math.max(bars.bottom, cutout.bottom),
               insets.getInsets(WindowInsets.Type.ime()).bottom);
 
-          // The bottom row only needs to clear the arc at its closest corner.
+          // Use one safe rectangle for every row, including the footer.
           // Keep both edges identical, including when the phone rotates 180°.
           int edge = Math.max(bars.left, bars.right);
           for (int i = 0; i < 4; i++) {
@@ -139,18 +138,7 @@ public final class MainActivity extends Activity {
             edge = Math.max(edge, arc - y);
           }
           sideInset = Math.max(edge, Math.max(cutout.left, cutout.right));
-          DisplayCutout camera = insets.getDisplayCutout();
-          if (camera != null && sideInset > edge) {
-            int footerTop = getWindowManager().getCurrentWindowMetrics().getBounds().height()
-                - screenBottomInset - p.dp(ACTION_HEIGHT + GUTTER * 2);
-            // Unknown or low cutout geometry uses the full safe width.
-            if (!clearAbove(camera.getBoundingRectLeft(), cutout.left, footerTop)
-                || !clearAbove(camera.getBoundingRectRight(), cutout.right, footerTop))
-              edge = sideInset;
-          } else edge = sideInset;
-          middleInset = sideInset - edge;
-          v.setPadding(edge, screenTopInset, edge, screenBottomInset);
-          applyPanelInsets();
+          v.setPadding(sideInset, screenTopInset, sideInset, screenBottomInset);
           if (activeDialog != null) positionSheet(activeDialog);
           return insets;
         });
@@ -484,16 +472,6 @@ public final class MainActivity extends Activity {
     return body;
   }
 
-  static boolean clearAbove(Rect bounds, int inset, int limit) {
-    return inset == 0 || !bounds.isEmpty() && bounds.bottom <= limit;
-  }
-
-  void applyPanelInsets() {
-    if (contentRow == null) return;
-    contentRow.setPadding(middleInset, 0, middleInset, 0);
-    if (actionRow != null) actionRow.requestLayout();
-  }
-
   void show(String next) {
     show(next, !next.equals(page));
   }
@@ -523,27 +501,16 @@ public final class MainActivity extends Activity {
     frame.setBackgroundColor(PanelUi.BG);
     frame.setFocusableInTouchMode(true);
     p.pad(frame, GUTTER, GUTTER);
-    LinearLayout root = contentRow = p.row();
+    // Home spans 1 + 5 + 4 tracks. Other pages reserve the last two for status.
+    LinearLayout root = overviewVisible ? p.grid(1, 9) : p.grid(1, 7, 2);
     FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
     if (fullFooter) area.bottomMargin = p.dp(ACTION_HEIGHT + GUTTER);
     frame.addView(root, area);
-    // E-stop has identical bounds on all pages. Leave the workspace beside
-    // the secondary status rail available to its own controls.
-    actionRow = new LinearLayout(this) {
-      @Override protected void onMeasure(int width, int height) {
-        int equal = (MeasureSpec.getSize(width) - p.dp(GUTTER) * 4) / 5;
-        int available = p.dp(STATUS_WIDTH - GUTTER) + middleInset;
-        getChildAt(getChildCount() - 1).getLayoutParams().width = Math.min(equal, available);
-        super.onMeasure(width, height);
-      }
-    };
-    actionRow.setOrientation(LinearLayout.HORIZONTAL);
+    actionRow = overviewVisible ? p.grid(2, 2, 2, 2, 2)
+        : fullFooter ? p.grid(4, 2, 2, 2) : p.grid(8, 2);
     frame.addView(actionRow, new FrameLayout.LayoutParams(-1, p.dp(ACTION_HEIGHT), Gravity.BOTTOM));
-    applyPanelInsets();
-    LinearLayout rail = p.col();
-    navigationRail = rail;
+    LinearLayout rail = navigationRail = p.roundedColumn();
     rail.setGravity(Gravity.CENTER_HORIZONTAL);
-    rail.setBackgroundColor(PanelUi.SURFACE);
     String[] tabs = {"Home", "Prepare", "Files", "Camera", "More"},
         icons = {"home", "move", "files", "camera", "more"};
     for (int i = 0; i < tabs.length; i++) {
@@ -557,10 +524,9 @@ public final class MainActivity extends Activity {
     }
     FrameLayout railShell = new FrameLayout(this);
     FrameLayout.LayoutParams railSize = new FrameLayout.LayoutParams(-1, -1);
-    railSize.rightMargin = p.dp(GUTTER);
     if (!fullFooter) railSize.bottomMargin = p.dp(ACTION_HEIGHT + GUTTER);
     railShell.addView(rail, railSize);
-    root.addView(railShell, new LinearLayout.LayoutParams(p.dp(68), -1));
+    root.addView(railShell);
     LinearLayout main = p.col();
     workspace = p.col();
     workspace.setContentDescription("Screen: " + page);
@@ -572,10 +538,10 @@ public final class MainActivity extends Activity {
     feedback.setPadding(0, p.dp(4), 0, 0);
     feedback.setVisibility(View.GONE);
     add(main, feedback, -2);
-    root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
+    root.addView(main);
     if (!overviewVisible) {
       addStatusRail(root, fullFooter);
-      if (!fullFooter) actionRow.addView(new Space(this), new LinearLayout.LayoutParams(0, 0, 1));
+      if (!fullFooter) actionRow.addView(new Space(this));
     }
     switch (page) {
       case "Home":
@@ -597,9 +563,7 @@ public final class MainActivity extends Activity {
       default:
         morePage();
     }
-    LinearLayout.LayoutParams stopSize = new LinearLayout.LayoutParams(p.dp(STATUS_WIDTH - GUTTER), p.dp(ACTION_HEIGHT));
-    stopSize.leftMargin = p.dp(GUTTER);
-    actionRow.addView(stopButton(), stopSize);
+    actionRow.addView(stopButton());
     setContentView(frame);
     frame.requestFocus();
     updateViews();
@@ -615,7 +579,6 @@ public final class MainActivity extends Activity {
 
   void addStatusRail(LinearLayout root, boolean fullFooter) {
     LinearLayout statusRail = p.col();
-    statusRail.setPadding(p.dp(GUTTER), 0, 0, 0);
     connection = p.text("Connecting", 14, PanelUi.MUTED);
     connection.setContentDescription("Connection details");
     connection.setMaxLines(2);
@@ -652,7 +615,7 @@ public final class MainActivity extends Activity {
     bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
     add(statusRail, fast, 24);
     if (!fullFooter) p.gap(statusRail, ACTION_HEIGHT + GUTTER);
-    root.addView(statusRail, new LinearLayout.LayoutParams(p.dp(STATUS_WIDTH), -1));
+    root.addView(statusRail);
   }
 
   void sheetFocus(boolean open) {
@@ -668,7 +631,7 @@ public final class MainActivity extends Activity {
   void addStatusHeater(LinearLayout rail, String title, String heater, boolean wide) {
     LinearLayout cell = p.col();
     cell.setGravity(Gravity.CENTER_VERTICAL);
-    cell.setPadding(wide ? 0 : p.dp(10), 0, wide ? 0 : p.dp(10), 0);
+    p.pad(cell, wide ? GUTTER : 10, 0);
     TextView label = p.text(wide ? title : title.toUpperCase(Locale.US), wide ? 16 : 11, PanelUi.MUTED);
     if (!wide) label.setLetterSpacing(.09f);
     label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -749,12 +712,12 @@ public final class MainActivity extends Activity {
       dashboard();
       return;
     }
-    LinearLayout columns = p.row();
-    LinearLayout left = p.panel(), right = p.panel();
-    LinearLayout.LayoutParams main = new LinearLayout.LayoutParams(0, -1, 1.6f);
-    main.rightMargin = p.dp(GUTTER);
-    columns.addView(left, main);
-    columns.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
+    LinearLayout columns = p.grid(3, 2);
+    LinearLayout left = p.col(), right = p.col();
+    p.pad(left, GUTTER, 0);
+    p.pad(right, GUTTER, 0);
+    columns.addView(left);
+    columns.addView(right);
     add(workspace, columns, -1);
     if (!ready()) {
       unavailable(left);
@@ -854,13 +817,12 @@ public final class MainActivity extends Activity {
       if (file != null) fileDetails(file); else show("Files");
     };
 
-    LinearLayout overview = p.row();
+    LinearLayout overview = p.grid(5, 4);
     workspace.addView(overview, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout model = plateCard(details), machineInfo = p.col();
-    overview.addView(model, new LinearLayout.LayoutParams(0, -1, 1));
-    overview.addView(machineInfo, new LinearLayout.LayoutParams(0, -1, 1));
-    p.pad(model, 0, 0);
-    machineInfo.setPadding(p.dp(22), p.dp(4), 0, p.dp(4));
+    overview.addView(model);
+    overview.addView(machineInfo);
+    machineInfo.setPadding(0, p.dp(4), 0, p.dp(4));
     plateStage(model, filename);
     plateCaption(model, () -> filename.get().isEmpty() ? "No file selected" : friendly(filename.get()),
         () -> {
@@ -877,6 +839,7 @@ public final class MainActivity extends Activity {
 
     LinearLayout summary = p.col();
     summary.setGravity(Gravity.CENTER_VERTICAL);
+    p.pad(summary, GUTTER, 0);
     machineInfo.addView(summary, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout machine = p.row();
     TextView brand = p.label("VORON 0.2r1");
@@ -913,10 +876,10 @@ public final class MainActivity extends Activity {
       bindText(time, () -> timeLeft() + layerText());
       add(summary, time, 30);
     }
-    p.divider(machineInfo, 12, 0);
+    p.divider(machineInfo, 12, GUTTER);
     LinearLayout temperatures = p.row();
     addStatusHeater(temperatures, "Nozzle", "extruder", true);
-    p.verticalRule(temperatures, 12);
+    p.verticalRule(temperatures, GUTTER / 2);
     addStatusHeater(temperatures, "Bed", "heater_bed", true);
     add(machineInfo, temperatures, 102);
 
@@ -928,16 +891,16 @@ public final class MainActivity extends Activity {
       Button cancel = button("Cancel print", null, 0, this::cancelPrint);
       cancel.setTextColor(p.ink(PanelUi.DANGER));
       for (Button action : new Button[] {pause, tune, cancel}) gate(action, this::activePrint);
-      p.weighted(actions, pause, ACTION_HEIGHT);
-      if (paused) p.weighted(actions, filament, ACTION_HEIGHT);
+      actions.addView(pause);
+      if (paused) actions.addView(filament);
       else {
         Button speed = button("", null, 0, this::printSpeedSheet);
         bindText(speed, () -> "Speed " + value(tuneValue(status, "speed_factor"), 0) + "%");
         gate(speed, this::activePrint);
-        p.weighted(actions, speed, ACTION_HEIGHT);
+        actions.addView(speed);
       }
-      p.weighted(actions, tune, ACTION_HEIGHT);
-      p.weighted(actions, cancel, ACTION_HEIGHT);
+      actions.addView(tune);
+      actions.addView(cancel);
     } else {
       Button print = button("", "play", 1, details);
       p.pad(print, 4, 4);
@@ -949,14 +912,12 @@ public final class MainActivity extends Activity {
       Button level = button("Level", "calibrate", 0, this::refreshHeightmap);
       gate(level, () -> idle() && capable("CALIBRATE_COMPENSATED_BED_MESH"));
       for (Button action : new Button[] {print, filament, preheat, level})
-        p.weighted(actions, action, ACTION_HEIGHT);
+        actions.addView(action);
     }
   }
 
   LinearLayout plateCard(Runnable open) {
-    LinearLayout card = p.col();
-    card.setBackground(p.shape(PanelUi.SURFACE, PanelUi.CONTROL_RADIUS));
-    card.setClipToOutline(true);
+    LinearLayout card = p.roundedColumn();
     card.setForeground(new android.graphics.drawable.RippleDrawable(
         android.content.res.ColorStateList.valueOf(PanelUi.RIPPLE), null,
         p.shape(Color.WHITE, PanelUi.CONTROL_RADIUS)));
@@ -1198,7 +1159,7 @@ public final class MainActivity extends Activity {
 
   void unavailable(LinearLayout body) {
     if (!fresh()) {
-      PlateView printer = new PlateView(this);
+      PlateView printer = new PlateView(this, PanelUi.BG);
       printer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       body.addView(printer, new LinearLayout.LayoutParams(-1, 0, 1));
       p.gap(body, 12);
@@ -1493,21 +1454,6 @@ public final class MainActivity extends Activity {
     filamentPage(workspace);
   }
 
-  LinearLayout prepareColumns(LinearLayout body) {
-    LinearLayout columns = p.row();
-    add(body, columns, -1);
-    return columns;
-  }
-
-  LinearLayout prepareCard(LinearLayout columns, boolean main) {
-    LinearLayout card = p.panel();
-    p.pad(card, 12, 12);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, main ? 1.75f : 1f);
-    if (main) lp.rightMargin = p.dp(10);
-    columns.addView(card, lp);
-    return card;
-  }
-
   void prepareSpace(LinearLayout card) {
     p.gap(card, 12);
   }
@@ -1564,9 +1510,9 @@ public final class MainActivity extends Activity {
     Button fan = button("Part fan", null, 0, this::fanSheet);
     gate(fan, () -> ready() && !manual());
     LinearLayout actions = actionRow;
-    p.weighted(actions, button("Filament", "filament", 0, () -> openPrepare("Filament")), ACTION_HEIGHT);
-    p.weighted(actions, motors, ACTION_HEIGHT);
-    p.weighted(actions, fan, ACTION_HEIGHT);
+    actions.addView(button("Filament", "filament", 0, () -> openPrepare("Filament")));
+    actions.addView(motors);
+    actions.addView(fan);
   }
 
   boolean manualMotionAllowed() {
@@ -1574,12 +1520,9 @@ public final class MainActivity extends Activity {
   }
 
   void manualControls(LinearLayout parent) {
-    LinearLayout motion = p.row(), xy = p.col(), z = p.col();
-    LinearLayout.LayoutParams xySize = new LinearLayout.LayoutParams(0, -1, 1);
-    xySize.rightMargin = p.dp(GUTTER);
-    motion.addView(xy, xySize);
-    p.verticalRule(motion, 6);
-    motion.addView(z, new LinearLayout.LayoutParams(p.dp(104), -1));
+    LinearLayout motion = p.grid(3, 2, 2), xy = p.col(), z = p.col();
+    motion.addView(xy);
+    motion.addView(z);
     parent.addView(motion, new LinearLayout.LayoutParams(-1, 0, 1));
     rowButtons(xy, axisPosition("X"), axisPosition("Y"));
     add(z, axisPosition("Z"), 48);
@@ -1632,9 +1575,7 @@ public final class MainActivity extends Activity {
     gate(retract, this::manualMotionAllowed);
     gate(feed, this::manualMotionAllowed);
     LinearLayout filament = p.col();
-    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(p.dp(104), -1);
-    size.leftMargin = p.dp(GUTTER);
-    motion.addView(filament, size);
+    motion.addView(filament);
     TextView title = p.text("Extruder", 14, PanelUi.MUTED);
     title.setGravity(Gravity.CENTER);
     add(filament, title, 48);
@@ -1812,7 +1753,7 @@ public final class MainActivity extends Activity {
 
   void filamentPage(LinearLayout body) {
     LinearLayout header = p.row();
-    p.pad(header, PanelUi.CARD_INSET, 0);
+    p.pad(header, GUTTER, 0);
     TextView heading = p.heading("Change filament");
     header.addView(heading, new LinearLayout.LayoutParams(0, p.dp(48), 1));
     ((ViewGroup) feedback.getParent()).removeView(feedback);
@@ -1824,11 +1765,12 @@ public final class MainActivity extends Activity {
     p.gap(body, GUTTER);
     LinearLayout cols = p.row();
     body.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1));
-    LinearLayout automatic = prepareCard(cols, true);
+    LinearLayout automatic = p.col(), manualFeed = p.col();
+    cols.addView(automatic, new LinearLayout.LayoutParams(0, -1, 9));
     p.verticalRule(cols, 0);
-    LinearLayout manualFeed = prepareCard(cols, false);
-    p.pad(automatic, 12, 6);
-    p.pad(manualFeed, 12, 6);
+    cols.addView(manualFeed, new LinearLayout.LayoutParams(0, -1, 5));
+    p.pad(automatic, GUTTER, 0);
+    manualFeed.setPadding(p.dp(GUTTER), 0, 0, 0);
     LinearLayout targetRow = p.row();
     targetRow.addView(p.label("TARGET TEMPERATURE"), new LinearLayout.LayoutParams(0, -2, 1));
     Button selected = p.parameterButton("", "edit", this::filamentTemperatureSheet);
@@ -1848,7 +1790,7 @@ public final class MainActivity extends Activity {
         PanelUi.selection(b, filamentTemperature == target, p);
         b.setEnabled(!commandBusy);
       });
-      materials.addView(b, new LinearLayout.LayoutParams(0, p.dp(48), 1));
+      p.weighted(materials, b, 48);
     }
     add(automatic, materials, 48);
     p.gap(automatic, 16);
@@ -1858,9 +1800,11 @@ public final class MainActivity extends Activity {
     gate(load, () -> ready() && !manual() && !jobState().equals("printing") && capable("LOAD_FILAMENT"));
     gate(unload, () -> ready() && !manual() && !jobState().equals("printing") && capable("UNLOAD_FILAMENT"));
     LinearLayout actions = p.row();
-    p.weighted(actions, load, 64);
-    p.weighted(actions, unload, 64);
-    add(automatic, actions, 64);
+    for (Button action : new Button[] {load, unload}) {
+      p.pad(action, GUTTER, GUTTER);
+      p.weighted(actions, action, ACTION_HEIGHT);
+    }
+    add(automatic, actions, ACTION_HEIGHT);
     p.gap(automatic, 8);
     TextView automaticHint = p.text("", 12, PanelUi.MUTED);
     bindText(automaticHint, () -> filamentOperation || filamentReady() ? ""
@@ -1878,12 +1822,12 @@ public final class MainActivity extends Activity {
       cancel.setVisibility(waiting ? View.VISIBLE : View.GONE);
       cancel.setEnabled(waiting && !filamentCancelled);
     });
-    add(automatic, cancel, 48);
+    add(automatic, cancel, ACTION_HEIGHT);
     Button resume = prepareButton("Resume print", "play", 1, () -> pauseResume(() -> show("Home")));
     bindings.add(() -> resume.setVisibility(jobState().equals("paused") && !filamentOperation
         ? View.VISIBLE : View.GONE));
     gate(resume, () -> ready() && jobState().equals("paused"));
-    add(automatic, resume, 48);
+    add(automatic, resume, ACTION_HEIGHT);
 
     add(manualFeed, p.label("MANUAL FEED"), 26);
     p.gap(manualFeed, 8);
@@ -1913,7 +1857,7 @@ public final class MainActivity extends Activity {
     gate(warm, () -> ready() && !jobState().equals("printing") && !manual()
         && (!filamentReady() || finite(obj("extruder"), "target") != filamentTemperature)
         && !filamentHeating());
-    add(manualFeed, warm, 48);
+    add(manualFeed, warm, ACTION_HEIGHT);
   }
 
   void feedSetting(LinearLayout parent, String label, Button setting) {
@@ -2079,9 +2023,13 @@ public final class MainActivity extends Activity {
 
   void bedPage(LinearLayout body) {
     bedMode = manual() ? "paper" : "setup";
-    LinearLayout cols = prepareColumns(body);
-    LinearLayout main = prepareCard(cols, true);
-    LinearLayout options = prepareCard(cols, false);
+    LinearLayout cols = p.grid(4, 3);
+    LinearLayout main = p.col(), options = p.col();
+    p.pad(main, GUTTER, PanelUi.CARD_INSET);
+    p.pad(options, GUTTER, PanelUi.CARD_INSET);
+    cols.addView(main);
+    cols.addView(options);
+    add(body, cols, -1);
     if (manual()) {
       TextView title = p.heading("");
       bindText(
@@ -2227,7 +2175,7 @@ public final class MainActivity extends Activity {
       add(options, choices, 48);
       p.gap(options, 8);
       TextView hint =
-          p.text("After adjusting bed screws, refresh the corrected heightmap.", 12, PanelUi.MUTED);
+          p.text("Refresh the heightmap after adjusting the bed screws.", 12, PanelUi.MUTED);
       hint.setMaxLines(2);
       add(options, hint, 34);
       prepareSpace(options);
@@ -2355,12 +2303,16 @@ public final class MainActivity extends Activity {
   void positionSheet(Dialog dialog) {
     Window window = dialog.getWindow();
     WindowManager.LayoutParams params = window.getAttributes();
-    int available = getWindowManager().getCurrentWindowMetrics().getBounds().width()
-        - 2 * sideInset - p.dp(68 + STATUS_WIDTH + GUTTER * 2);
+    int gap = p.dp(GUTTER);
+    int width = getWindowManager().getCurrentWindowMetrics().getBounds().width()
+        - 2 * (sideInset + gap);
+    int left = PanelUi.boundary(width, gap, 1, 10);
+    int right = PanelUi.boundary(width, gap, 8, 10) - gap;
+    int available = right - left;
     params.width = Math.min(p.dp(sheetWidthDp), Math.max(1, available));
     params.height = WindowManager.LayoutParams.WRAP_CONTENT;
     params.gravity = Gravity.TOP | Gravity.RIGHT;
-    params.x = sideInset + p.dp(STATUS_WIDTH + GUTTER);
+    params.x = sideInset + gap + width - right;
     params.y = screenTopInset + p.dp(GUTTER);
     window.setAttributes(params);
     window.getDecorView().requestLayout();
@@ -3575,11 +3527,9 @@ public final class MainActivity extends Activity {
     LinearLayout columns = p.row();
     columns.setGravity(Gravity.TOP);
     LinearLayout system = p.panel(), mode = p.panel();
-    LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1);
-    left.rightMargin = p.dp(12);
-    columns.addView(system, left);
+    columns.addView(system, new LinearLayout.LayoutParams(0, -2, 1));
     p.verticalRule(columns, 0);
-    columns.addView(mode, new LinearLayout.LayoutParams(p.dp(280), -2));
+    columns.addView(mode, new LinearLayout.LayoutParams(0, -2, 1));
     system.addView(p.heading("System"));
     p.gap(system, 8);
     LinearLayout menu = p.col();
@@ -3587,7 +3537,7 @@ public final class MainActivity extends Activity {
     menuRow(menu, "Connection", "Wi-Fi, USB and Orca", "wifi", () -> show("Connection"));
     menuRow(
         menu, "Maintenance", "Software and printer recovery", "tools", this::maintenanceSheet);
-    menuRow(menu, "Startup", "Dedicated display preferences", "home", this::startupSheet);
+    menuRow(menu, "Startup", "Display preferences", "home", this::startupSheet);
     menuRow(menu, "Mainsail", "Full printer interface", "external", () -> openMainsail(false));
     mode.addView(p.heading("Control mode"));
     p.gap(mode, 10);
@@ -3616,12 +3566,13 @@ public final class MainActivity extends Activity {
     LinearLayout body = scroll(workspace);
     LinearLayout cols = p.row();
     cols.setGravity(Gravity.TOP);
-    LinearLayout printer = p.panel();
+    LinearLayout printer = p.col();
+    p.pad(printer, 0, PanelUi.CARD_INSET);
     LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1);
-    left.rightMargin = p.dp(14);
+    left.rightMargin = p.dp(GUTTER);
     cols.addView(printer, left);
     printer.addView(p.heading("Printer connection"));
-    p.gap(printer, 10);
+    p.gap(printer, GUTTER);
     EditText endpoint = new EditText(this);
     endpoint.setSingleLine(true);
     endpoint.setTextColor(PanelUi.TEXT);
@@ -3650,7 +3601,7 @@ public final class MainActivity extends Activity {
     gate(connect, () -> !commandBusy);
     textInput(endpoint, android.view.inputmethod.EditorInfo.IME_ACTION_GO, connect::performClick);
     rowButtons(printer, connect, button("API key", null, 0, this::apiKeySheet));
-    p.gap(printer, 10);
+    p.gap(printer, GUTTER);
     TextView details = p.text("", 13, PanelUi.MUTED);
     bindText(
         details,
@@ -3661,15 +3612,16 @@ public final class MainActivity extends Activity {
                     ? "Connecting…"
                     : "Printer unavailable. Check its address and power.");
     printer.addView(details);
-    LinearLayout network = p.panel();
+    LinearLayout network = p.col();
+    p.pad(network, 0, PanelUi.CARD_INSET);
     cols.addView(network, new LinearLayout.LayoutParams(0, -2, 1));
     network.addView(p.heading("Network & sharing"));
-    p.gap(network, 10);
+    p.gap(network, GUTTER);
     rowButtons(
         network,
         button("Join Wi-Fi", "wifi", 0, () -> openSettings(Settings.ACTION_WIFI_SETTINGS)),
         button("USB link", null, 0, () -> openSettings("android.settings.TETHER_SETTINGS")));
-    p.gap(network, 10);
+    p.gap(network, GUTTER);
     Button hotspot = button("Offline network", "wifi", 0, this::toggleHotspot);
     bindings.add(() ->
         hotspot.setText(

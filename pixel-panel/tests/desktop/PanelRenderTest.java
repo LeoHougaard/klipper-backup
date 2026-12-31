@@ -18,6 +18,7 @@ import org.robolectric.annotation.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PanelRenderTest {
   MainActivity a;
+  @Rule public org.junit.rules.ErrorCollector labels = new org.junit.rules.ErrorCollector();
   Rect firstStop, firstNavigation;
 
   void render(String name) throws Exception {
@@ -31,13 +32,10 @@ public class PanelRenderTest {
     scan(view, name);
     Assert.assertEquals(2, visibleTargets((ViewGroup) view, view, b));
     if (a.overviewVisible) checkOverview();
-    if (a.overviewVisible || java.util.Arrays.asList("Prepare", "paused-camera", "filament",
-        "cancelling", "move-warning", "paused-filament", "More", "offline", "Files").contains(name)) {
-      pixel(view, name, false);
-      pixel(view, name, true);
-      Assert.assertEquals(name + " changed with camera side", -1L,
-          Files.mismatch(Paths.get(name + "-left.png"), Paths.get(name + "-right.png")));
-    }
+    pixel(view, name, false);
+    pixel(view, name, true);
+    Assert.assertEquals(name + " changed with camera side", -1L,
+        Files.mismatch(Paths.get(name + "-left.png"), Paths.get(name + "-right.png")));
     try (FileOutputStream out = new FileOutputStream(name + ".png")) {
       b.compress(Bitmap.CompressFormat.PNG, 100, out);
     }
@@ -59,14 +57,23 @@ public class PanelRenderTest {
 
   void checkOverview() {
     ViewGroup columns = (ViewGroup) a.workspace.getChildAt(0);
-    Assert.assertTrue(Math.abs(columns.getChildAt(0).getWidth() - columns.getChildAt(1).getWidth()) <= 1);
+    int gap = a.p.dp(PanelUi.GUTTER);
+    int plateEnd = a.navigationRail.getWidth() + gap + columns.getChildAt(0).getWidth();
+    Assert.assertTrue(Math.abs(plateEnd - a.actionRow.getChildAt(2).getRight()) <= 1);
+    Assert.assertEquals(gap, columns.getChildAt(1).getLeft() - columns.getChildAt(0).getRight());
+    for (View group : new View[] {a.navigationRail, columns.getChildAt(0)}) {
+      Assert.assertTrue(group.getClipToOutline());
+      Assert.assertEquals(a.p.dp(PanelUi.CONTROL_RADIUS),
+          ((android.graphics.drawable.GradientDrawable) group.getBackground()).getCornerRadius(), 0f);
+    }
     for (String name : new String[] {"Home axes", "X +", "Feed", "Load filament", "XY movement speed"})
       Assert.assertNull(name, find(a.workspace, name));
     ViewGroup actions = (ViewGroup) a.emergencyButton.getParent();
     Assert.assertEquals(5, actions.getChildCount());
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
       View button = actions.getChildAt(i);
       Assert.assertEquals(a.emergencyButton.getBottom(), button.getBottom());
+      if (i > 0) Assert.assertEquals(gap, button.getLeft() - actions.getChildAt(i - 1).getRight());
       Assert.assertTrue(Math.abs(button.getWidth() - actions.getChildAt(0).getWidth()) <= 1);
     }
     Assert.assertNotNull(find(a.workspace, "Set nozzle temperature"));
@@ -110,9 +117,7 @@ public class PanelRenderTest {
     }
     decor.dispatchApplyWindowInsets(insets.build());
     Assert.assertEquals(decor.getPaddingLeft(), decor.getPaddingRight());
-    Assert.assertEquals(132, decor.getPaddingLeft() + a.contentRow.getPaddingLeft());
-    Assert.assertEquals(132, decor.getPaddingRight() + a.contentRow.getPaddingRight());
-    Assert.assertTrue(decor.getPaddingLeft() < 106);
+    Assert.assertEquals(132, decor.getPaddingLeft());
     Assert.assertEquals(48, decor.getPaddingBottom());
     float scale = 420f / 320;
     int left = Math.round(decor.getPaddingLeft() * scale);
@@ -145,6 +150,12 @@ public class PanelRenderTest {
     Assert.assertEquals(height - a.p.dp(8), stop.bottom);
     Rect nav = new Rect(0, 0, a.navigationRail.getWidth(), a.navigationRail.getHeight());
     ((ViewGroup) view).offsetDescendantRectToMyCoords(a.navigationRail, nav);
+    Assert.assertEquals(a.actionRow.getLeft(), nav.left);
+    Assert.assertEquals(0, a.actionRow.getChildAt(0).getLeft());
+    Assert.assertEquals(5, a.navigationRail.getChildCount());
+    for (int i = 0; i < 5; i++) Assert.assertTrue(a.navigationRail.getChildAt(i).isClickable());
+    Assert.assertEquals(a.p.dp(PanelUi.GUTTER), stop.top - nav.bottom);
+    Assert.assertEquals(a.actionRow.getRight(), stop.right);
     if (firstStop == null) {
       firstStop = stop;
       firstNavigation = nav;
@@ -195,7 +206,7 @@ public class PanelRenderTest {
           target.getWidth() >= target.getPaint().measureText(target.getText().toString()));
     }
     // A persistent rounded background must belong to a control, not a group or label.
-    if (!view.isClickable()
+    if (!view.isClickable() && view != a.navigationRail
         && view.getBackground() instanceof android.graphics.drawable.GradientDrawable)
       Assert.assertEquals(
           name + " passive card on " + view,
@@ -205,7 +216,8 @@ public class PanelRenderTest {
     if (view instanceof Button) {
       Button button = (Button) view;
       int lines = button.getText().toString().split("\n", -1).length;
-      if (button.getLineCount() > lines) Assert.fail(name + " wrapped " + button.getText());
+      if (button.getLineCount() > lines)
+        labels.addError(new AssertionError(name + " wrapped " + button.getText()));
     }
     if (view.isClickable() && (view.getHeight() < 96 || view.getWidth() < 96))
       Assert.fail(
@@ -402,7 +414,9 @@ public class PanelRenderTest {
           .setInsets(WindowInsets.Type.systemBars(), Insets.of(238 - right, 0, right, 48)).build();
       a.getWindow().getDecorView().dispatchApplyWindowInsets(insets);
       WindowManager.LayoutParams params = a.activeDialog.getWindow().getAttributes();
-      Assert.assertEquals(132 + a.p.dp(MainActivity.STATUS_WIDTH + MainActivity.GUTTER), params.x);
+      int gap = a.p.dp(PanelUi.GUTTER);
+      int safe = a.getWindowManager().getCurrentWindowMetrics().getBounds().width() - 2 * (132 + gap);
+      Assert.assertEquals(132 + gap + Math.round((safe + gap) / 5f), params.x);
       Assert.assertTrue(params.x + params.width <= a.getWindowManager().getCurrentWindowMetrics()
           .getBounds().width() - (238 - right));
     }

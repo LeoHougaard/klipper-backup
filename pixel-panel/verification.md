@@ -1,5 +1,19 @@
 # Pixel panel verification
 
+## Shared grid and corner radii, 2026-12-31
+
+The Android 15 desktop test rendered 71 images. All 23 full-screen states
+matched byte for byte with the simulated camera at either edge. The footer
+now uses the same margins as the content above it. The earlier extension
+of the footer below the camera has been removed.
+
+The test checks the plate edge against the third button, all five Home
+button widths and gaps, clipping and corner radii on the navigation strip
+and plate, and fixed positions for navigation and E-stop. It also checks
+for wrapped button labels, hidden heater targets and undersized controls.
+The simulated Android run and local APK build passed. The emulator workflow
+was syntax-checked only. No phone or printer was used.
+
 ## Symmetric landscape layout, 2026-12-31
 
 The Android 15 desktop run produced 61 images. All 18 pairs using simulated
