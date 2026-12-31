@@ -9,12 +9,13 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
   equal left and right margins based on the larger camera inset. The entire
   screen uses one safe rectangle, including the bottom actions. Navigation
-  and E-stop keep their positions across pages. The rest of the bottom row
-  holds the current page's actions. Filament keeps Load, Unload and Heat
+  and the printer controls stay mounted on either side of the workspace.
+  Each page keeps its actions below its content. Filament keeps Load, Unload and Heat
   together. Files keeps search and Refresh below the list.
 - Home pairs the latest or active plate with printer status and temperatures.
-  The model and its filename form one target. Nozzle and bed readings sit
-  side by side with their targets directly below their labels.
+  The model and its filename form one target. During a print the caption
+  also shows progress and timing. The right rail shows the printer state,
+  nozzle and bed temperatures, Level or Tune print, and E-stop.
   Tap **Review print** or the model to inspect a file. **Start print** is a
   separate action in the review. Use **Files** to choose another plate.
   **Filament** opens the material, load and unload controls. **Preheat**
@@ -25,7 +26,7 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   The speed shortcut becomes **Filament** while paused. **Tune print** opens
   live Z, speed, flow and fan controls. E-stop stays at the bottom right.
 - Tap the nozzle or bed reading to edit it, or drag down/up to raise/lower the
-  target in 5-degree steps. Secondary screens keep readings in the right rail.
+  target in 5-degree steps. Both controls stay in place on every screen.
   Load and unload heat to the selected filament temperature and wait for thermal
   readiness before running the macro once. Cancel heating stops the pending
   operation and restores the previous heater target if it still belongs to it.
@@ -296,9 +297,9 @@ filament temperature appears on the Filament screen and survives app restart.
 
 Native color roles and geometry live in `PanelUi.java`. Mint marks primary
 actions and the active tab, amber indicates heating and pauses, and red identifies E-stop.
-Home uses ten columns with 8 dp gutters. Navigation takes one column, the
-plate takes five, and printer status takes four. Each Home action spans two
-columns. The navigation strip, plate button and other rectangular controls
+The panel uses ten columns with 8 dp gutters. Navigation takes one column,
+the workspace and its actions take seven, and printer controls take two.
+The navigation strip, plate button and other rectangular controls
 use a 12 dp radius. Dialogs add their 16 dp inset to this radius so the
 inner and outer curves share a center.
 Material Symbols Rounded are pinned native vector resources with their license under
@@ -347,14 +348,14 @@ evaluation and available motion recordings with hashes. Use
 `python pixel-panel/scripts/record_ui.py verify` to check the archive.
 Historical versions explicitly say when their original APK is unavailable.
 
-Page changes take 280 ms. The workspace follows the tab order vertically,
-or slides sideways within a tab. Actions roll within the bottom strip.
-The outgoing view is display-only during the transition. Navigation and
-E-stop can interrupt it immediately. Touches on moving controls are ignored.
-Shared status readings stay stationary. Routine polling does not replay page
-entry. Sheets enter in 140 ms and leave in 100 ms. Disabling Android animators
-skips transitions. The desktop test samples the Android animator for the
-Home → Filament → Move → Home route in `.build/desktop/motion/`.
+The workspace and its actions travel together over 260 ms. The selection marker
+moves along the tab rail. A shared Filament shortcut changes position between
+Home and Move, and manual feed changes width between Move and Filament.
+The departing page is display-only. Taps in the moving workspace are ignored.
+The side controls remain available, including E-stop. Polling does not replay
+navigation. Disabling Android animators skips transitions. The desktop test
+samples all six routes between Home, Move and Filament and saves frames
+under `.build/desktop/motion/`.
 Record actual normal/reduced-motion runs with
 `tests/record_ui_motion.py`; retain frame timing limitations rather than claiming
 physical-phone smoothness from emulator results.

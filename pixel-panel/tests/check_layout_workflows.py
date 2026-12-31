@@ -77,16 +77,13 @@ def main():
         bed = bounds(find(root,'Set bed temperature'))
         stop = bounds(find(root,'Emergency stop'))
         rail_x = stop[0]
-        assert nozzle[1::2] == bed[1::2] and nozzle[2] < bed[0]
-        assert abs((nozzle[2]-nozzle[0]) - (bed[2]-bed[0])) <= 1
-        assert nav[-1][3] < stop[1]
+        assert nozzle[0::2] == bed[0::2] == stop[0::2] and nozzle[3] < bed[1]
+        assert nav[-1][3] == stop[3]
         actions = [bounds(find(root, label)) for label in
-                   ['Review print','Filament','Temperature presets','Level','Emergency stop']]
+                   ['Review print','Filament','Temperature presets','Emergency stop']]
         assert all(b[1::2] == stop[1::2] for b in actions)
-        assert nav[0][0] == actions[0][0] and bed[2] == stop[2]
-        gaps = [b[0]-a[2] for a,b in zip(actions, actions[1:])]
+        gaps = [actions[0][0]-nav[0][2]] + [b[0]-a[2] for a,b in zip(actions, actions[1:])]
         assert min(gaps) > 0 and max(gaps)-min(gaps) <= 1
-        assert abs(stop[1]-nav[-1][3]-gaps[0]) <= 1
         assert abs(bounds(find(root,'Print details'))[2] - actions[2][2]) <= 1
         image = bounds(find(root,'Model preview'))
         assert image[2] <= nozzle[0] and min(image[2]-image[0], image[3]-image[1]) >= 500, image
@@ -214,6 +211,8 @@ def main():
         assert all(any(n.get('content-desc') == label for n in move.iter('node')) for label in
                    ['Home axes','X +','X −','Y +','Y −','XY movement speed','Z movement speed','E movement speed'])
         assert bounds(find(move,'Emergency stop')) == stop
+        assert bounds(find(move,'Set nozzle temperature')) == nozzle
+        assert bounds(find(move,'Set bed temperature')) == bed
         assert [bounds(find(move, 'Open ' + tab)) for tab in ['Home','Prepare','Files','Camera','More']] == nav
         assert not any(n.get('text') == 'Bed setup' for n in snapshot().iter('node'))
         tap('More')

@@ -1,5 +1,20 @@
 # Pixel panel verification
 
+## Persistent printer controls, 2026-12-31
+
+The Android 15 desktop test rendered 23 states with simulated Pixel 10
+camera insets on either side. Each pair matched pixel for pixel. The test
+sampled 96 frames across all six routes between Home, Move and Filament.
+It checked that the navigation, E-stop and heaters kept their positions,
+that the action row moved with its page and that the Filament shortcut
+and manual feed controls reached their new bounds. It also checked for
+blank frames, interrupted navigation and disabled animations.
+
+The local APK build and repository checks passed. The updated emulator
+workflow was syntax checked only. The Pixel and printer were left alone.
+These samples do not measure frame rate or input latency on hardware.
+
+
 ## Page transitions and Filament actions, 2026-12-31
 
 The Android 15 desktop renderer samples the actual page animator at 16

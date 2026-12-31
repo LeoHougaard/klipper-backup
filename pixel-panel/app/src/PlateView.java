@@ -98,7 +98,7 @@ final class PlateView extends View {
     }
     canvas.restore();
     if (model != null) {
-      float scale = Math.min(w * .79f / model.getWidth(), h * .75f / model.getHeight());
+      float scale = Math.min(w * .79f / model.getWidth(), h * .84f / model.getHeight());
       float x = model.getWidth() * scale / 2, y = model.getHeight() * scale / 2;
       destination.set(w / 2 - x, h * .5f - y, w / 2 + x, h * .5f + y);
       paint.setColor(Color.WHITE);

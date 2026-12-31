@@ -255,7 +255,7 @@ final class PanelUi {
     return v;
   }
 
-  View navigation(String title, String icon, boolean selected, Runnable action) {
+  View navigation(String title, String icon, Runnable action) {
     LinearLayout item = col();
     item.setGravity(Gravity.CENTER);
     item.setMinimumHeight(dp(56));
@@ -263,21 +263,32 @@ final class PanelUi {
     item.setBackground(buttonBackground(4));
     ImageView image = new ImageView(context);
     image.setDuplicateParentStateEnabled(true);
-    image.setImageDrawable(new Icon(context, icon, selected ? ACCENT : MUTED));
+    image.setImageDrawable(new Icon(context, icon, MUTED));
     image.setScaleType(ImageView.ScaleType.CENTER);
     item.addView(image, new LinearLayout.LayoutParams(dp(50), dp(32)));
-    TextView label = text(title, 12, selected ? ACCENT : MUTED);
-    label.setTextColor(ink(selected ? ACCENT : MUTED));
+    TextView label = text(title, 12, MUTED);
     label.setDuplicateParentStateEnabled(true);
-    label.setTypeface(Typeface.create("sans-serif", selected ? Typeface.BOLD : Typeface.NORMAL));
     label.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(20));
     lp.topMargin = dp(2);
     item.addView(label, lp);
     item.setContentDescription("Open " + title);
-    item.setSelected(selected);
     item.setOnClickListener(v -> action.run());
     return item;
+  }
+
+  void selectTab(LinearLayout rail, int index) {
+    for (int i = 0; i < rail.getChildCount(); i++) {
+      LinearLayout item = (LinearLayout) rail.getChildAt(i);
+      boolean active = i == index;
+      if (item.isSelected() == active) continue;
+      item.setSelected(active);
+      int color = active ? ACCENT : MUTED;
+      ((Icon) ((ImageView) item.getChildAt(0)).getDrawable()).setInk(color);
+      TextView label = (TextView) item.getChildAt(1);
+      label.setTextColor(ink(color));
+      label.setTypeface(Typeface.create("sans-serif", active ? Typeface.BOLD : Typeface.NORMAL));
+    }
   }
 
   Button quietButton(String title, String icon, Runnable action) {
