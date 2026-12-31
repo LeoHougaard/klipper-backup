@@ -32,6 +32,11 @@ public class PanelRenderTest {
     scan(view, name);
     Assert.assertEquals(2, visibleTargets((ViewGroup) view, view, b));
     if (a.overviewVisible) checkOverview();
+    for (int i = 0; i < a.actionRow.getChildCount(); i++) {
+      View action = a.actionRow.getChildAt(i);
+      Assert.assertTrue(name + " empty footer slot", action.isClickable() && action.getVisibility() == View.VISIBLE
+          && action.getHeight() == a.p.dp(MainActivity.ACTION_HEIGHT));
+    }
     pixel(view, name, false);
     pixel(view, name, true);
     Assert.assertEquals(name + " changed with camera side", -1L,
@@ -205,8 +210,10 @@ public class PanelRenderTest {
       Assert.assertTrue(name + " hidden setpoint " + target.getText(),
           target.getWidth() >= target.getPaint().measureText(target.getText().toString()));
     }
-    // A persistent rounded background must belong to a control, not a group or label.
-    if (!view.isClickable() && view != a.navigationRail
+    // The two rails and Home readouts contain multiple controls sharing a surface.
+    // Passive text and layout groups elsewhere must remain flat.
+    if (!view.isClickable() && view != a.navigationRail && view != a.panel.status
+        && !(a.overviewVisible && view == ((ViewGroup) a.workspace.getChildAt(0)).getChildAt(1))
         && view.getBackground() instanceof android.graphics.drawable.GradientDrawable)
       Assert.assertEquals(
           name + " passive card on " + view,
@@ -304,14 +311,15 @@ public class PanelRenderTest {
     Assert.assertNotSame(thumbnail, a.plateArt);
     Assert.assertEquals(Color.TRANSPARENT, a.plateArt.getPixel(0, 0));
     render("idle");
+    checkMotion();
     Assert.assertTrue(find(a.actionRow, "Review print").performClick());
     Assert.assertNotNull(find(a.activeDialog.getWindow().getDecorView(), "Start print"));
     Assert.assertFalse(a.commandBusy);
     a.dismissSheet();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     Assert.assertTrue(find(a.actionRow, "Filament").performClick());
-    Assert.assertNotNull(find(a.workspace, "Load filament"));
-    Assert.assertNotNull(find(a.workspace, "Unload filament"));
+    Assert.assertNotNull(find(a.actionRow, "Load filament"));
+    Assert.assertNotNull(find(a.actionRow, "Unload filament"));
     Assert.assertFalse(a.filamentOperation);
     Assert.assertTrue(find(a.navigationRail, "Open Prepare").performClick());
     Assert.assertNotNull(find(a.workspace, "Home axes"));
@@ -384,11 +392,15 @@ public class PanelRenderTest {
     a.prepareTab = "Filament";
     a.show("Prepare", false);
     render("filament");
+    Assert.assertEquals(1, ((TextView) find(a.workspace,
+        "Heats before loading or unloading.")).getLineCount());
     a.obj("extruder").put("temperature", 120).put("target", 200);
     a.filamentOperation = a.filamentWaiting = true;
     a.tell("Heating the nozzle for a filament change", PanelUi.AMBER);
     a.updateViews();
     render("cancelling");
+    Assert.assertFalse(find(a.actionRow, "Load filament").isEnabled());
+    Assert.assertTrue(find(a.workspace, "Cancel heating").isEnabled());
     a.filamentOperation = a.filamentWaiting = false;
     a.obj("extruder").put("temperature", 240).put("target", 240);
     a.notice = "";
@@ -458,6 +470,95 @@ public class PanelRenderTest {
     if (pad.dispatchTouchEvent(down)) pad.dispatchTouchEvent(up);
     down.recycle();
     up.recycle();
+  }
+
+  void layoutPage() {
+    a.panel.measure(View.MeasureSpec.makeMeasureSpec(1582, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(774, View.MeasureSpec.EXACTLY));
+    a.panel.layout(0, 0, 1582, 774);
+  }
+
+  // Sample the actual animator and Android overlay, without a device or wall-clock timing.
+  void sampleMotion(String name, Runnable navigate) throws Exception {
+    layoutPage();
+    PanelPage old = a.panel;
+    navigate.run();
+    layoutPage();
+    PanelPage page = a.panel;
+    Assert.assertTrue(name + " did not animate", page.moving());
+    Assert.assertTrue(page.body.getTranslationX() != 0 || page.body.getTranslationY() != 0);
+    Assert.assertEquals(1f, old.body.getAlpha(), 0f);
+    Files.createDirectories(Paths.get("motion"));
+    Bitmap frame = Bitmap.createBitmap(1212, 540, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(frame);
+    Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    for (int i = 0; i <= 15; i++) {
+      page.motion.setCurrentFraction(i / 15f);
+      int gap = a.p.dp(PanelUi.GUTTER);
+      float separation = name.equals("move")
+          ? Math.abs(page.body.getTranslationX() - old.body.getTranslationX()) - page.body.getWidth()
+          : Math.abs(page.body.getTranslationY() - old.body.getTranslationY()) - page.body.getHeight();
+      Assert.assertEquals(gap, separation, 1f);
+      Assert.assertEquals(gap, Math.abs(page.footer.getChildAt(0).getTranslationY()
+          - old.footer.getChildAt(0).getTranslationY()) - page.footer.getHeight(), 1f);
+      Assert.assertEquals(1f, a.emergencyButton.getAlpha(), 0f);
+      Assert.assertEquals(0f, a.emergencyButton.getTranslationY(), 0f);
+      Assert.assertEquals(1f, a.navigationRail.getAlpha(), 0f);
+      Assert.assertTrue(a.emergencyButton.isEnabled());
+      Assert.assertEquals(firstStop.right, a.actionRow.getLeft() + a.emergencyButton.getRight());
+      if (page.status != null && old.status != null)
+        Assert.assertEquals(1f, page.status.getAlpha(), 0f);
+      frame.eraseColor(Color.TRANSPARENT);
+      pen.setColor(Color.BLACK);
+      canvas.drawRoundRect(0, 0, 1212, 540, 69, 69, pen);
+      canvas.save();
+      canvas.translate(87, 0);
+      canvas.scale(.65625f, .65625f);
+      page.draw(canvas);
+      canvas.restore();
+      pen.setColor(0xffbbbbbb);
+      canvas.drawRoundRect(535, 522, 677, 527, 3, 3, pen);
+      try (FileOutputStream out = new FileOutputStream("motion/" + name + i + ".png")) {
+        frame.compress(Bitmap.CompressFormat.PNG, 100, out);
+      }
+    }
+    frame.recycle();
+    page.motion.end();
+    Assert.assertFalse(page.moving());
+    Assert.assertNull(old.getParent());
+    Assert.assertEquals(1f, page.body.getAlpha(), 0f);
+    Assert.assertEquals(0f, page.body.getTranslationX(), 0f);
+    Assert.assertEquals(0f, page.body.getTranslationY(), 0f);
+  }
+
+  void checkMotion() throws Exception {
+    // Only enable the activity's navigation path. Do not call onResume or start polling.
+    a.resumed = true;
+    sampleMotion("load", () -> find(a.actionRow, "Filament").performClick());
+    sampleMotion("move", () -> find(a.workspace, "Move").performClick());
+    sampleMotion("home", () -> find(a.navigationRail, "Open Home").performClick());
+    a.show("Files");
+    layoutPage();
+    PanelPage interrupted = a.panel;
+    Assert.assertTrue(interrupted.moving());
+    a.show("More");
+    layoutPage();
+    Assert.assertFalse(interrupted.moving());
+    a.panel.finishMotion();
+    Assert.assertNull(interrupted.getParent());
+    java.lang.reflect.Method scale = android.animation.ValueAnimator.class
+        .getDeclaredMethod("setDurationScale", float.class);
+    float prior = android.animation.ValueAnimator.getDurationScale();
+    try {
+      scale.invoke(null, 0f);
+      a.show("Home");
+      layoutPage();
+      Assert.assertFalse(a.panel.moving());
+      Assert.assertEquals(1f, a.panel.body.getAlpha(), 0f);
+    } finally {
+      scale.invoke(null, prior);
+      a.resumed = false;
+    }
   }
 
   void renderSheet(String name) throws Exception {

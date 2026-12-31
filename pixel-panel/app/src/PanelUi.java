@@ -43,16 +43,6 @@ final class PanelUi {
     return android.animation.ValueAnimator.areAnimatorsEnabled();
   }
 
-  void enterContent(View view) {
-    view.animate().cancel();
-    view.setAlpha(1f);
-    if (!motionEnabled()) return;
-    // Opacity only: motion controls and touch targets never travel on entry.
-    view.setAlpha(.75f);
-    view.animate().alpha(1f).setDuration(140)
-        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-  }
-
   int dp(float n) {
     return Math.round(n * context.getResources().getDisplayMetrics().density);
   }
@@ -244,7 +234,8 @@ final class PanelUi {
     int border =
         style == 2 ? DANGER_LINE : style == 3 ? ACCENT_LINE : style == 0 ? EDGE : 0;
     StateListDrawable content = new StateListDrawable();
-    content.addState(new int[] {-android.R.attr.state_enabled}, controlShape(Color.TRANSPARENT, 0));
+    content.addState(new int[] {-android.R.attr.state_enabled},
+        style == 4 ? controlShape(Color.TRANSPARENT, 0) : controlShape(SURFACE, EDGE));
     content.addState(new int[] {android.R.attr.state_focused}, controlShape(fill, ACCENT));
     content.addState(new int[] {}, controlShape(fill, border));
     return new RippleDrawable(
@@ -270,12 +261,6 @@ final class PanelUi {
     item.setMinimumHeight(dp(56));
     item.setMinimumWidth(dp(48));
     item.setBackground(buttonBackground(4));
-    if (selected) {
-      LayerDrawable marker = new LayerDrawable(new Drawable[] {shape(ACCENT, 1)});
-      marker.setLayerSize(0, dp(2), dp(28));
-      marker.setLayerGravity(0, Gravity.START | Gravity.CENTER_VERTICAL);
-      item.setForeground(marker);
-    }
     ImageView image = new ImageView(context);
     image.setDuplicateParentStateEnabled(true);
     image.setImageDrawable(new Icon(context, icon, selected ? ACCENT : MUTED));
@@ -499,7 +484,7 @@ final class PanelUi {
     button.setSelected(selected);
     int ink = selected ? ACCENT : MUTED;
     button.setTextColor(ui.ink(ink));
-    button.setBackground(ui.buttonBackground(selected ? 3 : 4));
+    button.setBackground(ui.buttonBackground(selected ? 3 : 0));
     for (Drawable drawable : button.getCompoundDrawables()) {
       if (drawable instanceof Icon) ((Icon) drawable).setInk(ink);
     }

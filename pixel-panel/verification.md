@@ -1,5 +1,19 @@
 # Pixel panel verification
 
+## Page transitions and Filament actions, 2026-12-31
+
+The Android 15 desktop renderer samples the actual page animator at 16
+fractions on each leg of Home → Filament → Move → Home. It checks the
+spacing between pages and action rows, the fixed E-stop and navigation,
+the shared readings, cleanup after rapid navigation and the no-animation
+path with Android's animator scale set to zero. The 48 frames are sampled
+views. They do not measure frame rate or input latency on the Pixel.
+
+The static run covers 23 states with a simulated camera at either edge,
+plus two editors. The test checks for empty footer slots, wrapped buttons,
+48 dp touch targets and matching images for each camera pair. No device
+or printer was used.
+
 ## Shared grid and corner radii, 2026-12-31
 
 The Android 15 desktop test rendered 71 images. All 23 full-screen states

@@ -9,7 +9,9 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
   equal left and right margins based on the larger camera inset. The entire
   screen uses one safe rectangle, including the bottom actions. Navigation
-  and E-stop keep their positions across pages.
+  and E-stop keep their positions across pages. The rest of the bottom row
+  holds the current page's actions. Filament keeps Load, Unload and Heat
+  together. Files keeps search and Refresh below the list.
 - Home pairs the latest or active plate with printer status and temperatures.
   The model and its filename form one target. Nozzle and bed readings sit
   side by side with their targets directly below their labels.
@@ -345,10 +347,15 @@ evaluation and available motion recordings with hashes. Use
 `python pixel-panel/scripts/record_ui.py verify` to check the archive.
 Historical versions explicitly say when their original APK is unavailable.
 
-Page entry uses a 140 ms opacity transition. Sheets enter in 140 ms and leave in
-100 ms. Controls stay fixed, commands execute immediately, live temperatures are
-never interpolated, and polling does not replay page entry. Android's reduced
-motion disables these transitions. Record actual normal/reduced-motion runs with
+Page changes take 280 ms. The workspace follows the tab order vertically,
+or slides sideways within a tab. Actions roll within the bottom strip.
+The outgoing view is display-only during the transition. Navigation and
+E-stop can interrupt it immediately. Touches on moving controls are ignored.
+Shared status readings stay stationary. Routine polling does not replay page
+entry. Sheets enter in 140 ms and leave in 100 ms. Disabling Android animators
+skips transitions. The desktop test samples the Android animator for the
+Home → Filament → Move → Home route in `.build/desktop/motion/`.
+Record actual normal/reduced-motion runs with
 `tests/record_ui_motion.py`; retain frame timing limitations rather than claiming
 physical-phone smoothness from emulator results.
 
