@@ -15,11 +15,11 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 - Home pairs the latest or active plate with printer status and temperatures.
   The model and its filename form one target. During a print the caption
   also shows progress and timing. The right rail shows the printer state,
-  nozzle and bed temperatures, Level or Tune print, and E-stop.
+  nozzle and bed temperatures, and E-stop. Tune print appears during a job.
   Tap **Review print** or the model to inspect a file. **Start print** is a
   separate action in the review. Use **Files** to choose another plate.
   **Filament** opens the material, load and unload controls. **Preheat**
-  offers PLA and ABS presets and cooldown. **Level** refreshes the compensated
+  offers PLA and ABS presets and cooldown. **Prepare → Level** refreshes the compensated
   heightmap. Homing, position, feed and movement settings live under **Prepare**.
 - During a print the same layout shows elapsed time, progress, estimated time
   remaining and layer count. **Pause** changes to **Resume** in place.
@@ -44,7 +44,10 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
   saved/rebuilt, rejected measurements, and unconfirmed completion.
   Manual motion is available idle or paused. Manual E uses Klipper's cold-extrusion
   readiness rather than automatically heating; Load/Unload own the automatic workflow.
-  The Move page uses an XY wheel with adjacent Z and E columns.
+  On Move, tap an outlined coordinate to set an exact position. The XY wheel,
+  Z buttons and filament controls each have a paired selector underneath.
+  The left half sets distance in mm and the right half sets speed in mm/s.
+  **Filament** above the feed controls opens material selection and load/unload.
 - Emulator review: `python pixel-panel/tests/review_server.py --serial emulator-5554`
   serves loopback controls on port 18726 and a simulated Moonraker on 18725.
   With the app already connected to that fixture, select printer state and
@@ -193,7 +196,7 @@ python pixel-panel/tests/desktop/build_demo.py
 ```
 
 Open `pixel-panel/.build/Voron-panel.html` directly in a desktop browser.
-The file embeds the rendered screens and works offline. Try **Review print**
+The file opens on Prepare and works offline. Try **Home** → **Review print**
 → **Start print** → **Pause** → **Filament**, or turn on **Show click targets**.
 The demo simulates actions and dialogs locally. It uses a sample model for
 the camera and never contacts the printer. Regenerate it after rendering
@@ -280,7 +283,7 @@ See [verification](verification.md) for actual evidence and pending gates.
 
 The native interface keeps labels and control groups on the page background.
 Filled shapes identify actions, inputs and selected options. The rail changes
-pages. Pencils and speed symbols identify editable parameters.
+pages. Outlined fields identify editable positions, steps and speeds.
 Both idle and active print previews open their details when tapped. Common
 homing and cold-filament prerequisites are checked when tapped, with transient
 errors and no dispatched command. They are not permanent instructions.

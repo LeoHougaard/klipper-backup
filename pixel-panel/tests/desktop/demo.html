@@ -161,23 +161,57 @@
       .feed {
         position: absolute;
         display: grid;
-        grid-template-rows: 26px 52px 52px 1fr 1fr;
-        gap: 3px;
-        background: #000;
+        grid-template: 1fr 1fr 52px / 1fr 1fr;
+        gap: 8px 2px;
+        background: black;
       }
-      .feed strong {
-        color: var(--muted);
-        font-size: 12px;
+      #screen .feed .hot {
+        position: relative;
+      }
+      #screen .feed .face {
+        grid-column: span 2;
+        flex-direction: column;
+        gap: 5px;
+        font-size: 16px;
         font-weight: 500;
-        letter-spacing: 1px;
-        align-self: center;
       }
-      #screen .feed .value {
-        border-bottom: 1px solid #22262a;
-        border-radius: 0;
+      .feed .face::before {
+        content: '↑';
+        font: 30px/1 Arial;
       }
-      .feed .face:last-child {
-        margin-top: 5px;
+      .feed .face:nth-child(2)::before {
+        content: '↓';
+      }
+      #screen .setting {
+        background: #121417;
+        border: 1px solid #474b52;
+        font-size: 14px;
+      }
+      #screen .first {
+        border-radius: 12px 3px 3px 12px;
+      }
+      #screen .last {
+        border-radius: 3px 12px 12px 3px;
+      }
+      #screen .target {
+        flex-direction: column;
+        gap: 7px;
+        font-size: 17px;
+      }
+      #screen .wheel {
+        border-radius: 50%;
+        touch-action: none;
+      }
+      #screen .wheel:hover,
+      #screen.mark .wheel {
+        background: #7ee6be22;
+      }
+      #screen .wheel:active {
+        background: #7ee6be44;
+      }
+      #screen .hot:disabled {
+        filter: brightness(0.45);
+        cursor: default;
       }
       .feed[hidden] {
         display: none;
@@ -532,10 +566,12 @@
         input.onkeydown = (e) => {
           if (e.key === 'Enter') apply.click();
         };
-        input.focus();
-        input.select();
+        if (!matchMedia('(pointer: coarse)').matches) {
+          input.focus();
+          input.select();
+        }
       }
-      function reset(job = 'idle') {
+      function reset(job = 'idle', start = 'Home') {
         clearTimeout(heatTimer);
         s = {
           job,
@@ -560,7 +596,7 @@
           height: 0.125,
         };
         if (active()) Object.assign(s, { nozzle: 240, bed: 100, material: 240 });
-        show('Home');
+        show(start);
       }
       $('reset').onclick = () => reset();
       $('scene').onchange = (e) => reset(e.target.value);
@@ -642,7 +678,7 @@
           Home: active()
             ? 'Try Tune print, or pause to change filament.'
             : 'Try Review print → Start print → Pause → Filament.',
-          Prepare: 'Click the arrows to move. Click a value to edit it.',
+          Prepare: 'Tap an arrow to move. Set distance and speed below each control.',
           Filament: 'Pick a material, then try Load filament.',
           Files: 'Search for the gear or click its name to review it.',
           Camera: 'The camera uses a simulated view. No device access.',
@@ -652,6 +688,8 @@
           Paper: 'Sample rear contact. Adjust the height or abort.',
         }[next];
         if (!changed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        // Ignore taps while the destination is moving, keeping both rails live.
+        page.style.pointerEvents = 'none';
         old.inert = true;
         deck.prepend(old);
         const vertical = before !== after;
@@ -666,7 +704,7 @@
             width: group.style.width,
             height: group.style.height,
           });
-          const travel = next === 'Filament' ? -117 : 117;
+          const travel = parseFloat(incoming.style.left) - parseFloat(outgoing.style.left);
           outgoing.hidden = true;
           const shared = incoming.cloneNode(true);
           shared.inert = true;
@@ -690,6 +728,7 @@
             timing,
           );
           entry.onfinish = () => {
+            page.style.pointerEvents = '';
             incoming.style.visibility = '';
             shared.remove();
             old.remove();
@@ -701,43 +740,33 @@
         const timing = { duration: 260, easing: 'cubic-bezier(.32,0,.22,1)' };
         const exit = old.animate([{ transform: shift(0) }, { transform: shift(-distance) }], timing);
         page.animate([{ transform: shift(distance) }, { transform: shift(0) }], timing);
-        exit.onfinish = () => old.remove();
+        exit.onfinish = () => {
+          page.style.pointerEvents = '';
+          old.remove();
+        };
       }
       function drawRail() {
         rail.replaceChildren();
         art(rail, current === 'Paper' ? 'paper' : active() ? s.job : s.heating ? 'heating' : s.job);
-        hot(rail, 634, 8, 148, 79, 'Connection details', () => show('Connection'));
-        for (const [key, y, ambient, max] of [
-          ['nozzle', 88, 22, 300],
-          ['bed', 172, 23, 120],
+        const tuning = active() && current !== 'Paper';
+        const pitch = tuning ? 260 / 3 : 112;
+        hot(rail, 634, 8, 148, pitch - 8, 'Connection details', () => show('Connection'));
+        for (const [key, index, ambient, max] of [
+          ['nozzle', 1, 22, 300],
+          ['bed', 2, 23, 120],
         ]) {
-          const target = s[key],
+          const y = 8 + index * pitch,
+            target = s[key],
             actual = target || ambient;
           if (!s.heating) {
-            const value = box(rail, 643, y + 34, 126, 36, actual + '°', 'reading');
+            const value = box(rail, 643, y + (pitch - 8) / 2 - 7, 126, 34, actual + '°', 'reading');
             el(value, 'small', '', '/ ' + (target ? target + '°' : 'off'));
           }
-          hot(rail, 634, y, 148, 84, key === 'bed' ? 'Bed temperature' : 'Nozzle temperature', () =>
+          hot(rail, 634, y, 148, pitch - 8, key === 'bed' ? 'Bed temperature' : 'Nozzle temperature', () =>
             edit(key === 'bed' ? 'Bed target (°C)' : 'Nozzle target (°C)', key, 0, max, 5),
           );
         }
-        hot(
-          rail,
-          634,
-          256,
-          148,
-          80,
-          active() ? 'Tune print' : 'Level',
-          active()
-            ? tune
-            : () =>
-                confirmAction(
-                  'Refresh heightmap?',
-                  'Preview a simulated bed mesh.',
-                  'Refresh heightmap',
-                  mesh,
-                ),
-        );
+        if (tuning) hot(rail, 634, 268, 148, 68, 'Tune print', tune);
         hot(rail, 634, 344, 148, 60, 'Emergency stop', () => {
           reset();
           dialog(
@@ -847,64 +876,72 @@
             refresh();
           });
         for (const [key, x, w] of [
-          ['x', 86, 113],
-          ['y', 200, 112],
-          ['z', 321, 149],
+          ['x', 86, 109],
+          ['y', 203, 110],
+          ['z', 321, 148],
         ]) {
-          hot(
+          const axis = key.toUpperCase();
+          const b = hot(
             p,
             x,
             8,
             w,
-            48,
-            key.toUpperCase() + ' ' + s[key].toFixed(key === 'z' ? 2 : 1) + '  ✎',
-            () =>
-              manual(() =>
-                edit(key.toUpperCase() + ' position (mm)', key, 0, 120, key === 'z' ? s.dz : s.xy),
-              ),
-            'value',
+            52,
+            axis + ' ' + s[key].toFixed(key === 'z' ? 2 : 1) + '  ✎',
+            () => manual(() => edit(axis + ' position (mm)', key, 0, 120, key === 'z' ? s.dz : s.xy)),
+            'setting',
           );
+          b.setAttribute('aria-label', 'Set ' + axis + ' position');
+          b.disabled = s.job === 'printing';
         }
-        for (const [x, y, w, h, k, d] of [
-          [147, 59, 104, 69, 'y', 1],
-          [147, 216, 104, 69, 'y', -1],
-          [86, 120, 69, 104, 'x', -1],
-          [243, 120, 69, 104, 'x', 1],
-          [321, 59, 149, 86, 'z', 1],
-          [321, 199, 149, 86, 'z', -1],
+        // Use the visible wedges for hit testing and cancel a drag across a seam.
+        for (const [key, d, angle] of [
+          ['y', 1, 0],
+          ['x', 1, 90],
+          ['y', -1, 180],
+          ['x', -1, 270],
         ]) {
-          hot(p, x, y, w, h, k.toUpperCase() + (d > 0 ? ' +' : ' −'), () =>
-            jog(k, d * (k === 'z' ? s.dz : s.xy)),
+          const b = hot(p, 96, 69, 206, 206, key.toUpperCase() + (d > 0 ? ' +' : ' −'), () =>
+            jog(key, d * s.xy),
           );
+          b.style.clipPath = "path('M 31.5 29 A 103 103 0 0 1 174.5 29 L 131 72 A 42 42 0 0 0 75 72 Z')";
+          b.style.transform = 'rotate(' + angle + 'deg)';
+          wheelTouch(b);
         }
-        hot(p, 156, 129, 86, 86, 'Home axes', () =>
-          manual(() =>
-            confirmAction('Home axes?', 'Simulate homing X, Y and Z.', 'Home all', () => {
-              s.x = s.y = s.z = 0;
-              refresh();
-              toast('Axes homed');
-            }),
-          ),
-        ).style.borderRadius = '50%';
-        for (const [key, label, x, y, w, unit] of [
-          ['xy', 'XY distance', 86, 289, 112, 'mm'],
-          ['xySpeed', 'XY speed', 200, 289, 112, 'mm/s'],
-          ['dz', 'Z distance', 321, 148, 149, 'mm'],
-          ['zSpeed', 'Z speed', 321, 289, 149, 'mm/s'],
+        const center = hot(p, 160, 132.5, 79, 79, 'Home axes', () =>
+          confirmAction('Home axes?', 'Simulate homing X, Y and Z.', 'Home all', () => {
+            s.x = s.y = s.z = 0;
+            refresh();
+            toast('Axes homed');
+          }),
+        );
+        wheelTouch(center);
+        center.disabled = active();
+        for (const [y, d] of [
+          [68, 1],
+          [176, -1],
         ]) {
-          hot(
-            p,
-            x,
-            y,
-            w,
-            47,
-            s[key] + ' ' + unit + '  ✎',
-            () => edit(label + ' (' + unit + ')', key, 0.001, 120, key === 'dz' ? 0.1 : 1),
-            'value',
-          );
+          hot(p, 321, y, 148, 100, d > 0 ? 'Z +' : 'Z −', () => jog('z', d * s.dz)).disabled =
+            s.job === 'printing';
+        }
+        for (const [key, x, w] of [
+          ['xy', 86, 112],
+          ['xySpeed', 200, 113],
+          ['dz', 321, 73],
+          ['zSpeed', 396, 73],
+        ]) {
+          motionSetting(p, key, x, w);
         }
         feed(p, false);
-        hot(p, 86, 344, 175, 60, 'Filament', () => show('Filament'));
+        hot(p, 477, 8, 149, 52, 'Filament', () => show('Filament'));
+        hot(p, 86, 344, 175, 60, 'Level', () =>
+          confirmAction(
+            'Refresh the heightmap?',
+            'Simulate homing and probing the bed.',
+            'Home & probe',
+            mesh,
+          ),
+        ).disabled = active();
         hot(p, 269, 344, 174, 60, 'Release motors', () =>
           active()
             ? toast('Available when idle')
@@ -917,33 +954,78 @@
         );
         hot(p, 451, 344, 175, 60, 'Part fan', () => edit('Part fan (%)', 'fan', 0, 100, 10));
       }
+      function wheelTouch(b) {
+        b.classList.add('wheel');
+        b.disabled = s.job === 'printing';
+        let start;
+        b.onpointerdown = (e) => {
+          start = e;
+          b.setPointerCapture(e.pointerId);
+        };
+        b.onpointermove = (e) => {
+          if (!start) return;
+          const scale = b.getBoundingClientRect().width / b.offsetWidth;
+          if (
+            document.elementFromPoint(e.clientX, e.clientY) !== b ||
+            Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > scale * 24
+          )
+            start = null;
+        };
+        b.onpointercancel = () => (start = null);
+        b.addEventListener(
+          'click',
+          (e) => {
+            if (e.detail && (!start || document.elementFromPoint(e.clientX, e.clientY) !== b))
+              e.stopImmediatePropagation();
+            start = null;
+          },
+          true,
+        );
+      }
+      const movement = {
+        xy: ['XY distance', [0.1, 1, 10], 120],
+        dz: ['Z distance', [0.01, 0.1, 1], 120],
+        distance: ['Extrusion distance', [1, 5, 10], 100],
+        xySpeed: ['XY speed', [5, 20, 50], 300],
+        zSpeed: ['Z speed', [1, 5, 10], 15],
+        feedSpeed: ['Extrusion speed', [1, 3, 5], 5],
+      };
+      function motionSetting(group, key, x = 0, width = 0) {
+        const [label, presets, limit] = movement[key],
+          speed = key.endsWith('Speed'),
+          unit = speed ? 'mm/s' : 'mm';
+        const b = hot(
+          group,
+          x,
+          284,
+          width,
+          52,
+          s[key] + ' ' + unit,
+          () => {
+            edit(
+              label + ' (' + unit + ')',
+              key,
+              speed || key === 'distance' ? 0.1 : 0.001,
+              limit,
+              key === 'dz' ? 0.1 : 1,
+            );
+            const choices = row();
+            for (const n of presets)
+              button(choices, n + ' ' + unit, () => {
+                s[key] = n;
+                refresh();
+              });
+          },
+          'setting ' + (speed ? 'last' : 'first'),
+        );
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        if (b.textContent.length >= 9) b.style.fontSize = '11px';
+      }
       function feed(p, wide) {
         const x = wide ? 360 : 477,
-          w = 626 - x,
-          top = wide ? 62 : 8;
-        box(p, x - 1, top, w + 1, 336 - top, '').style.cssText += ';background:black;border-radius:0';
-        const group = place(el(p, 'div', 'feed'), x, top, w, 336 - top);
-        el(group, 'strong', '', 'MANUAL FEED');
-        for (const [key, label, unit] of [
-          ['distance', 'Distance', 'mm'],
-          ['feedSpeed', 'Speed', 'mm/s'],
-        ]) {
-          const b = hot(
-            group,
-            0,
-            0,
-            0,
-            0,
-            '',
-            () => edit('Feed ' + label.toLowerCase() + ' (' + unit + ')', key, 0.1, 100, 1),
-            'value',
-          );
-          b.style.cssText = 'position:relative;justify-content:space-between';
-          el(b, 'small', '', label);
-          el(b, 'span', '', s[key] + ' ' + unit + '  ✎');
-          b.setAttribute('aria-label', label);
-          b.title = label;
-        }
+          top = wide ? 90 : 68;
+        const group = place(el(p, 'div', 'feed'), x, top, 626 - x, 336 - top);
         for (const dir of ['Retract', 'Feed']) {
           const label = dir + ' ' + s.distance + ' mm';
           hot(
@@ -952,55 +1034,59 @@
             0,
             0,
             0,
-            (dir === 'Feed' ? '↓ ' : '↑ ') + label,
+            label,
             () =>
               manual(() => {
-                if (s.nozzle < 170)
-                  confirmAction(
-                    'Heat the nozzle?',
-                    label + ' after heating to ' + s.material + '°.',
-                    'Heat and ' + dir.toLowerCase(),
-                    () => heat(s.material, s.bed, label + ' · done'),
-                  );
-                else if (s.fast) toast(label + ' · done');
-                else
-                  confirmAction(label + '?', 'Manual feed · ' + s.feedSpeed + ' mm/s', dir, () =>
-                    toast(label + ' · done'),
-                  );
+                if (s.nozzle < 170 || s.heating) toast('Heat the nozzle first');
+                else toast(label + ' at ' + s.feedSpeed + ' mm/s');
               }),
             'face',
-          ).style.cssText = 'position:relative';
+          ).disabled = s.job === 'printing';
         }
+        motionSetting(group, 'distance');
+        motionSetting(group, 'feedSpeed');
       }
       function filament(p) {
-        hot(p, 502, 8, 124, 48, 'Move', () => show('Prepare'));
-        hot(
+        hot(p, 514, 8, 104, 48, 'Move', () => show('Prepare'));
+        const paused = s.job === 'paused';
+        const target = hot(
           p,
-          238,
-          91,
-          104,
-          46,
-          s.material + '°  ✎',
+          86,
+          90,
+          266,
+          paused ? 48 : 104,
+          'Nozzle target  ' + s.material + '°  ✎',
           () => edit('Nozzle target (°C)', 'material', 170, 300, 5),
-          'value',
-        ).style.fontSize = '21px';
-        if (s.job === 'paused') hot(p, 94, 146, 250, 48, 'Resume print', resume);
+          'target setting',
+        );
+        target.disabled = s.job === 'printing';
+        if (paused) hot(p, 86, 146, 266, 48, 'Resume print', resume);
+        else
+          el(
+            target,
+            'small',
+            '',
+            s.nozzle >= s.material && !s.heating
+              ? 'Ready to load or unload'
+              : 'Heats before loading or unloading.',
+          );
         for (const [n, y] of [
           [200, 202],
           [240, 273],
         ]) {
+          const label = n === 200 ? 'PLA 200°' : 'ABS 240°';
           hot(
             p,
-            94,
+            86,
             y,
-            250,
+            266,
             63,
-            n === 200 ? 'PLA 200°' : 'ABS 240°',
+            label,
             () => {
               s.material = n;
               refresh();
             },
-            s.material === n ? 'chosen' : 'face',
+            s.material === (paused ? 240 : 200) ? '' : s.material === n ? 'chosen' : 'face',
           );
         }
         feed(p, true);
@@ -1275,7 +1361,7 @@
         });
         hot(p, 360, 344, 266, 60, 'Abort calibration', () => show('Calibration'));
       }
-      reset();
+      reset('idle', 'Prepare');
     </script>
   </body>
 </html>

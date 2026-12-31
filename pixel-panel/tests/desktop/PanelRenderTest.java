@@ -32,6 +32,7 @@ public class PanelRenderTest {
     scan(view, name);
     Assert.assertEquals(2, visibleTargets((ViewGroup) view, view, b));
     if (a.overviewVisible) checkOverview();
+    if (name.equals("Prepare")) checkMoveControls();
     for (int i = 0; i < a.actionRow.getChildCount(); i++) {
       View action = a.actionRow.getChildAt(i);
       Assert.assertTrue(name + " empty footer slot", action.isClickable() && action.getVisibility() == View.VISIBLE
@@ -66,6 +67,25 @@ public class PanelRenderTest {
     return r;
   }
 
+  void checkMoveControls() {
+    Assert.assertNull(find(a.panel.status, "Level"));
+    Assert.assertNotNull(find(a.actionRow, "Level"));
+    Rect zUp = bounds(find(a.workspace, "Z +")), retract = bounds(find(a.workspace, "Retract 5 mm"));
+    Rect zDown = bounds(find(a.workspace, "Z −")), feed = bounds(find(a.workspace, "Feed 5 mm"));
+    Assert.assertEquals(zUp.top, retract.top);
+    Assert.assertEquals(zDown.bottom, feed.bottom);
+    Assert.assertEquals(a.p.dp(PanelUi.GUTTER), feed.top - retract.bottom);
+    Assert.assertEquals(feed.left, bounds(find(a.workspace, "Filament")).left);
+    for (String axis : new String[] {"XY", "Z", "E"}) {
+      Rect step = bounds(find(a.workspace, axis.equals("E") ? "Extrusion distance" : axis + " move distance"));
+      Rect speed = bounds(find(a.workspace, axis + " movement speed"));
+      Assert.assertEquals(a.p.dp(2), speed.left - step.right);
+      Assert.assertEquals(step.top, speed.top);
+      Assert.assertEquals(feed.bottom + a.p.dp(PanelUi.GUTTER), step.top);
+      Assert.assertTrue(step.height() >= a.p.dp(52) && speed.width() >= a.p.dp(60));
+    }
+  }
+
   void checkOverview() {
     View model = a.workspace.getChildAt(0);
     int gap = a.p.dp(PanelUi.GUTTER);
@@ -87,6 +107,8 @@ public class PanelRenderTest {
     }
     Assert.assertNotNull(find(a.panel.status, "Set nozzle temperature"));
     Assert.assertNotNull(find(a.panel.status, "Set bed temperature"));
+    Assert.assertNull(find(a.panel.status, "Level"));
+    Assert.assertEquals(a.activePrint(), find(a.panel.status, "Print tuning") != null);
   }
 
   // Text can be scrolled outside its own bounds even when the measured width fits.
@@ -153,6 +175,7 @@ public class PanelRenderTest {
     Assert.assertTrue(decor.getPaddingLeft() + view.getPaddingLeft() >=
         106 - Math.sqrt(106 * 106 - 90 * 90));
     if (a.overviewVisible) checkOverview();
+    if (name.equals("Prepare")) checkMoveControls();
     Rect stop = new Rect(0, 0, a.emergencyButton.getWidth(), a.emergencyButton.getHeight());
     ((ViewGroup) view).offsetDescendantRectToMyCoords(a.emergencyButton, stop);
     Assert.assertEquals(width - a.p.dp(8), stop.right);
@@ -392,6 +415,13 @@ public class PanelRenderTest {
       render(page);
     }
     a.show("Prepare", false);
+    Assert.assertTrue(find(a.workspace, "Z move distance").performClick());
+    Assert.assertTrue(find(a.activeDialog.getWindow().getDecorView(), "Use 1 mm").performClick());
+    Assert.assertEquals(1, a.zStep, 0);
+    Assert.assertEquals(10, a.xyStep, 0);
+    Assert.assertEquals(5, a.extrudeStep, 0);
+    a.zStep = .1;
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
     a.tell("Response not confirmed. Check printer status before retrying.", PanelUi.DANGER);
     a.updateViews();
     render("move-warning");
@@ -400,6 +430,8 @@ public class PanelRenderTest {
     a.prepareTab = "Filament";
     a.show("Prepare", false);
     render("filament");
+    Rect target = bounds(find(a.workspace, "Filament temperature"));
+    Assert.assertTrue(target.contains(bounds(find(a.workspace, "Heats before loading or unloading."))));
     Assert.assertEquals(1, ((TextView) find(a.workspace,
         "Heats before loading or unloading.")).getLineCount());
     a.obj("extruder").put("temperature", 120).put("target", 200);
@@ -595,7 +627,7 @@ public class PanelRenderTest {
     sampleMotion("move", () -> find(a.workspace, "Move").performClick());
     sampleMotion("home", () -> find(a.navigationRail, "Open Home").performClick());
     sampleMotion("prepare", () -> find(a.navigationRail, "Open Prepare").performClick());
-    sampleMotion("material", () -> find(a.actionRow, "Filament").performClick());
+    sampleMotion("material", () -> find(a.workspace, "Filament").performClick());
     sampleMotion("return", () -> find(a.navigationRail, "Open Home").performClick());
     sampleMotion("more", () -> find(a.navigationRail, "Open More").performClick());
     sampleMotion("camera", () -> find(a.navigationRail, "Open Camera").performClick());

@@ -28,6 +28,7 @@ final class PanelUi {
       AMBER = 0xffffc67c,
       DISABLED = 0xff81868e;
   static final int RIPPLE = 0x33a8b9cf;
+  static final int SETTING = 5;
   static final int GUTTER = 8,
       CONTROL_RADIUS = 12,
       CARD_INSET = 12,
@@ -228,11 +229,26 @@ final class PanelUi {
     return d;
   }
 
+  // The two halves of a distance/speed selector have independent ripples.
+  Drawable pairedSetting(boolean first) {
+    float outer = dp(CONTROL_RADIUS), inner = dp(3);
+    float a = first ? outer : inner, b = first ? inner : outer;
+    float[] corners = {a, a, b, b, b, b, a, a};
+    GradientDrawable normal = outline(SURFACE);
+    normal.setCornerRadii(corners);
+    GradientDrawable focused = controlShape(SURFACE, ACCENT);
+    focused.setCornerRadii(corners);
+    StateListDrawable content = new StateListDrawable();
+    content.addState(new int[] {android.R.attr.state_focused}, focused);
+    content.addState(new int[] {}, normal);
+    return new RippleDrawable(ColorStateList.valueOf(RIPPLE), content, null);
+  }
+
   Drawable buttonBackground(int style) {
     int fill =
-        style == 1 ? ACCENT : style == 2 ? DANGER_BG : style == 3 ? ACCENT_BG : style == 4 ? Color.TRANSPARENT : RAISED;
+        style == 1 ? ACCENT : style == 2 ? DANGER_BG : style == 3 ? ACCENT_BG : style == 4 ? Color.TRANSPARENT : style == SETTING ? SURFACE : RAISED;
     int border =
-        style == 2 ? DANGER_LINE : style == 3 ? ACCENT_LINE : style == 0 ? EDGE : 0;
+        style == 2 ? DANGER_LINE : style == 3 ? ACCENT_LINE : style == SETTING ? LINE : style == 0 ? EDGE : 0;
     StateListDrawable content = new StateListDrawable();
     content.addState(new int[] {-android.R.attr.state_enabled},
         style == 4 ? controlShape(Color.TRANSPARENT, 0) : controlShape(SURFACE, EDGE));
@@ -322,7 +338,7 @@ final class PanelUi {
         // Radial divisions coincide with the four touch sectors below.
         paint.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 4; i++) {
-          paint.setColor(getChildAt(i).isPressed() ? LINE : 0xff191c20);
+          paint.setColor(getChildAt(i).isPressed() ? LINE : RAISED);
           canvas.drawArc(x-radius, y-radius, x+radius, y+radius, -134 + i*90, 88, true, paint);
         }
         paint.setColor(BG);
@@ -335,15 +351,6 @@ final class PanelUi {
         canvas.drawCircle(x, y, hub, paint);
         paint.setColor(LINE);
         canvas.drawCircle(x, y, radius, paint);
-        canvas.save();
-        for (int i = 0; i < 72; i++) {
-          if (i % 18 != 9) {
-            paint.setColor(i % 18 == 0 ? TEXT : 0xff646970);
-            canvas.drawLine(x, y-radius+dp(2), x, y-radius+dp(i % 18 == 0 ? 7 : 4), paint);
-          }
-          canvas.rotate(5, x, y);
-        }
-        canvas.restore();
       }
       @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
       View sector(MotionEvent event) {
@@ -392,7 +399,7 @@ final class PanelUi {
     };
     for (Button button : new Button[] {up, right, down, left, home}) {
       pad(button, 2, 2);
-      button.setTextSize(button == home ? 10 : 12);
+      button.setTextSize(button == home ? 12 : 15);
       button.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE),
           shape(Color.TRANSPARENT, 100), shape(Color.WHITE, 100)));
       wheel.addView(button, new FrameLayout.LayoutParams(dp(64), dp(64)));

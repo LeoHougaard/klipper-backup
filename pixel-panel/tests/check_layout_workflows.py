@@ -116,7 +116,7 @@ def main():
         wait_until(lambda: len(scripts()) == before+2, 'cancel restored heater target')
         assert scripts()[-1] == 'SET_HEATER_TEMPERATURE HEATER=extruder TARGET=0'
         before = len(scripts())
-        tap('Home')
+        tap('Prepare')
         tap('Level')
         wait_text('Refresh the heightmap?')
         tap('Home & probe')
@@ -125,6 +125,7 @@ def main():
         assert get('/printer/objects/query?manual_probe')['status']['manual_probe']['is_active'] is False
         print('PASS: cold Load heats without extruding, cancellation restores target, and Level refreshes only the compensated mesh', flush=True)
 
+        tap('Home')
         # Vertical gestures on the temperature rows still commit only once on release.
         x,y,r,b = nozzle
         before = len(scripts())

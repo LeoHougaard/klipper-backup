@@ -1,5 +1,18 @@
 # Pixel panel verification
 
+## Prepare touch layout, 2026-12-31
+
+The Android 15 desktop test passed the 48 dp target and text checks,
+simulated camera clearance on both sides and 160 transition samples.
+It checks the three distance/speed pairs, aligned Z and feed buttons,
+the full filament target, the location of Level and visibility of Tune
+print. Selecting the 1 mm Z preset left XY and extrusion steps unchanged.
+
+The offline demo passed 19 point checks, including the XY sectors and
+an inactive seam. The simulated print, material, settings, Level and
+calibration flows were exercised. The emulator workflow was syntax
+checked only. Physical touch and printer operation remain untested.
+
 ## Sidebar direction, 2026-12-31
 
 The Android 15 desktop test passed with 160 frames across ten transitions.

@@ -603,23 +603,15 @@ public final class MainActivity extends Activity {
     addStatusHeater(statusRail, "Nozzle", "extruder");
     p.divider(statusRail, GUTTER, 10);
     addStatusHeater(statusRail, "Bed", "heater_bed");
-    p.divider(statusRail, GUTTER, 10);
-    Button tune = p.quietButton("Tune print", activePrint() ? "speed" : "calibrate",
-        () -> { if (activePrint()) tuningSheet(); else refreshHeightmap(); });
+    LinearLayout printTools = p.col();
+    p.divider(printTools, GUTTER, 10);
+    Button tune = p.quietButton("Tune print", "speed", this::tuningSheet);
     p.pad(tune, 4, 6);
-    gate(tune, () -> ready() && !manual() && (activePrint() || capable("CALIBRATE_COMPENSATED_BED_MESH")));
-    bindings.add(() -> {
-      boolean printing = activePrint();
-      tune.setText(printing ? "Tune print" : "Level");
-      tune.setContentDescription(printing ? "Print tuning" : "Level");
-      if (!Boolean.valueOf(printing).equals(tune.getTag())) {
-        tune.setTag(printing);
-        PanelUi.Icon icon = new PanelUi.Icon(this, printing ? "speed" : "calibrate", PanelUi.TEXT);
-        icon.setBounds(0, 0, p.dp(24), p.dp(24));
-        tune.setCompoundDrawables(icon, null, null, null);
-      }
-    });
-    statusRail.addView(tune, new LinearLayout.LayoutParams(-1, 0, 1));
+    tune.setContentDescription("Print tuning");
+    gate(tune, () -> activePrint() && !manual());
+    printTools.addView(tune, new LinearLayout.LayoutParams(-1, -1));
+    bindings.add(() -> printTools.setVisibility(activePrint() ? View.VISIBLE : View.GONE));
+    add(statusRail, printTools, 76);
     TextView fast = p.text("FAST", 11, PanelUi.AMBER);
     fast.setGravity(Gravity.CENTER);
     bindings.add(() -> fast.setVisibility(fastControls() ? View.VISIBLE : View.GONE));
@@ -1462,7 +1454,9 @@ public final class MainActivity extends Activity {
     Button fan = button("Part fan", null, 0, this::fanSheet);
     gate(fan, () -> ready() && !manual());
     LinearLayout actions = actionRow;
-    actions.addView(filamentShortcut());
+    Button level = button("Level", "calibrate", 0, this::refreshHeightmap);
+    gate(level, () -> idle() && !manual() && capable("CALIBRATE_COMPENSATED_BED_MESH"));
+    actions.addView(level);
     actions.addView(motors);
     actions.addView(fan);
   }
@@ -1476,10 +1470,13 @@ public final class MainActivity extends Activity {
     motion.addView(xy);
     motion.addView(z);
     parent.addView(motion, new LinearLayout.LayoutParams(-1, 0, 1));
-    rowButtons(xy, axisPosition("X"), axisPosition("Y"));
-    add(z, axisPosition("Z"), 48);
-    p.divider(xy, 3, 0);
-    p.divider(z, 3, 0);
+    LinearLayout positions = p.grid(1, 1);
+    positions.addView(axisPosition("X"));
+    positions.addView(axisPosition("Y"));
+    add(xy, positions, 52);
+    add(z, axisPosition("Z"), 52);
+    p.gap(xy, GUTTER);
+    p.gap(z, GUTTER);
     Button north = p.quietButton("Y +", "up", () -> jog("Y", xyStep));
     Button east = p.quietButton("X +", "right", () -> jog("X", xyStep));
     Button south = p.quietButton("Y \u2212", "down", () -> jog("Y", -xyStep));
@@ -1505,56 +1502,73 @@ public final class MainActivity extends Activity {
     xy.addView(p.motionPad(north, east, south, west, home), new LinearLayout.LayoutParams(-1, 0, 1));
     Button up = button("Z +", "up", 0, () -> jog("Z", zStep));
     Button down = button("Z −", "down", 0, () -> jog("Z", -zStep));
-    gate(up, this::manualMotionAllowed);
-    gate(down, this::manualMotionAllowed);
-    z.addView(up, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.gap(z, 3);
-    add(z, motionDistanceButton("Z"), 48);
-    p.gap(z, 3);
-    z.addView(down, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.divider(xy, 3, 0);
-    p.divider(z, 3, 0);
-    rowButtons(xy, motionDistanceButton("XY"), motionSpeedButton("XY"));
-    add(z, motionSpeedButton("Z"), 48);
-    motion.addView(manualFeed());
+    addJogPair(z, up, down);
+    motionSettings(xy, "XY");
+    motionSettings(z, "Z");
+    LinearLayout filament = p.col();
+    add(filament, filamentShortcut(), 52);
+    p.gap(filament, GUTTER);
+    filament.addView(manualFeed(), new LinearLayout.LayoutParams(-1, 0, 1));
+    motion.addView(filament);
+  }
+
+  void addJogPair(LinearLayout column, Button up, Button down) {
+    for (Button b : new Button[] {up, down}) {
+      if (b == down) p.gap(column, GUTTER);
+      gate(b, this::manualMotionAllowed);
+      android.graphics.drawable.Drawable arrow = b.getCompoundDrawables()[0];
+      arrow.setBounds(0, 0, p.dp(30), p.dp(30));
+      b.setCompoundDrawables(null, arrow, null, null);
+      b.setMaxLines(1);
+      b.setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+      p.pad(b, 3, 2);
+      column.addView(b, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+  }
+
+  void motionSettings(LinearLayout column, String axis) {
+    p.gap(column, GUTTER);
+    LinearLayout row = p.row();
+    Button step = motionDistanceButton(axis), speed = motionSpeedButton(axis);
+    step.setBackground(p.pairedSetting(true));
+    speed.setBackground(p.pairedSetting(false));
+    row.addView(step, new LinearLayout.LayoutParams(0, -1, 1));
+    p.gap(row, 2);
+    row.addView(speed, new LinearLayout.LayoutParams(0, -1, 1));
+    add(column, row, 52);
   }
 
   LinearLayout manualFeed() {
-    LinearLayout manualFeed = p.col();
-    manualFeed.setTag("manual-feed");
-    manualFeed.setBackgroundColor(PanelUi.BG);
-    add(manualFeed, p.label("MANUAL FEED"), 26);
-    feedSetting(manualFeed, "Distance", motionDistanceButton("E"));
-    p.divider(manualFeed, GUTTER, 0);
-    feedSetting(manualFeed, "Speed", motionSpeedButton("E"));
-    p.divider(manualFeed, GUTTER, 0);
-    Button feed = button("", "load", 0, () -> feed(extrudeStep)),
-        retract = button("", "unload", 0, () -> feed(-extrudeStep));
-    for (Button button : new Button[] {feed, retract}) {
-      p.pad(button, 3, 4);
-      button.setCompoundDrawablePadding(p.dp(4));
-    }
-    bindText(feed, () -> "Feed " + trimNumber(extrudeStep) + " mm");
+    LinearLayout feed = p.col();
+    feed.setTag("manual-feed");
+    feed.setBackgroundColor(PanelUi.BG);
+    Button retract = button("", "unload", 0, () -> feed(-extrudeStep));
+    Button advance = button("", "load", 0, () -> feed(extrudeStep));
+    bindText(advance, () -> "Feed " + trimNumber(extrudeStep) + " mm");
     bindText(retract, () -> "Retract " + trimNumber(extrudeStep) + " mm");
-    gate(feed, this::manualMotionAllowed);
-    gate(retract, this::manualMotionAllowed);
-    manualFeed.addView(retract, new LinearLayout.LayoutParams(-1, 0, 1));
-    p.gap(manualFeed, GUTTER);
-    manualFeed.addView(feed, new LinearLayout.LayoutParams(-1, 0, 1));
-    return manualFeed;
+    addJogPair(feed, retract, advance);
+    motionSettings(feed, "E");
+    return feed;
+  }
+
+  Button motionSetting(Runnable edit) {
+    Button setting = button("", null, PanelUi.SETTING, edit);
+    p.pad(setting, 2, 2);
+    setting.setTextSize(14);
+    setting.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    setting.setMaxLines(1);
+    return setting;
   }
 
   Button motionDistanceButton(String axis) {
     boolean e = axis.equals("E"), z = axis.equals("Z");
-    Button distance = p.parameterButton("", "edit", () -> numberSheet(
+    Button distance = motionSetting(() -> numberSheet(
         (e ? "Extrusion distance" : axis + " move distance") + " (mm)", e ? extrudeStep : z ? zStep : xyStep,
         e ? .1 : .001, e ? extrusionLimit(status) : 120,
         v -> { if (e) extrudeStep = v; else if (z) zStep = v; else xyStep = v;
           dismissSheet(); updateViews(); }, this::dismissSheet,
         e ? new double[] {1, 5, 10} : z ? new double[] {.01, .1, 1} : new double[] {.1, 1, 10}, "mm"));
     distance.setContentDescription(e ? "Extrusion distance" : axis + " move distance");
-    distance.setTextSize(14);
-    p.pad(distance, 2, 4);
     bindText(distance, () -> trimNumber(e ? extrudeStep : z ? zStep : xyStep) + " mm");
     return distance;
   }
@@ -1574,9 +1588,7 @@ public final class MainActivity extends Activity {
   }
 
   Button motionSpeedButton(String axis) {
-    Button speed = p.parameterButton("", "edit", () -> motionSpeedSheet(axis));
-    speed.setTextSize(14);
-    p.pad(speed, 2, 4);
+    Button speed = motionSetting(() -> motionSpeedSheet(axis));
     speed.setContentDescription(axis + " movement speed");
     bindText(speed, () -> trimNumber(motionSpeed(axis)) + " mm/s");
     return speed;
@@ -1598,7 +1610,7 @@ public final class MainActivity extends Activity {
 
   Button axisPosition(String axis) {
     int index = "XYZ".indexOf(axis);
-    Button position = p.parameterButton("", null, () -> {
+    Button position = button("", null, PanelUi.SETTING, () -> {
       try {
         JSONObject t = obj("toolhead");
         numberSheet(axis + " position (mm)", t.getJSONArray("position").getDouble(index),
@@ -1714,27 +1726,40 @@ public final class MainActivity extends Activity {
     feedback.setTextSize(15);
     header.addView(feedback, new LinearLayout.LayoutParams(0, p.dp(48), 1));
     bindings.add(() -> heading.setVisibility(feedback.length() == 0 ? View.VISIBLE : View.GONE));
-    header.addView(p.quietButton("Move", "back", () -> openPrepare("Move")),
+    header.addView(button("Move", "back", 0, () -> openPrepare("Move")),
         new LinearLayout.LayoutParams(p.dp(104), p.dp(48)));
     add(body, header, 48);
     p.divider(body, GUTTER, 0);
     LinearLayout cols = p.grid(1, 1);
     body.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1));
-    LinearLayout automatic = p.col(), manualFeed = manualFeed();
+    LinearLayout automatic = p.col(), manual = p.col();
     cols.addView(automatic);
-    cols.addView(manualFeed);
-    p.pad(automatic, GUTTER, 0);
+    cols.addView(manual);
+    add(manual, p.label("MANUAL FEED"), 26);
+    manual.addView(manualFeed(), new LinearLayout.LayoutParams(-1, 0, 1));
     add(automatic, p.label("MATERIAL"), 26);
-    LinearLayout targetRow = p.row();
-    targetRow.addView(p.text("Nozzle target", 14, PanelUi.TEXT), new LinearLayout.LayoutParams(0, -2, 1));
-    Button selected = p.parameterButton("", "edit", this::filamentTemperatureSheet);
-    selected.setTextSize(24);
-    selected.setContentDescription("Filament temperature");
-    bindText(selected, () -> filamentTemperature + "°");
-    gate(selected, () -> ready() && !manual() && !jobState().equals("printing"));
-    targetRow.addView(selected, new LinearLayout.LayoutParams(p.dp(98), p.dp(48)));
-    add(automatic, targetRow, 48);
-    p.divider(automatic, GUTTER, 0);
+    LinearLayout target = p.col();
+    target.setGravity(Gravity.CENTER);
+    target.setBackground(p.buttonBackground(PanelUi.SETTING));
+    target.setOnClickListener(v -> filamentTemperatureSheet());
+    target.setFocusable(true);
+    target.setContentDescription("Filament temperature");
+    TextView selected = p.text("", 17, PanelUi.TEXT);
+    selected.setGravity(Gravity.CENTER);
+    selected.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    PanelUi.Icon edit = new PanelUi.Icon(this, "edit", PanelUi.MUTED);
+    edit.setBounds(0, 0, p.dp(16), p.dp(16));
+    selected.setCompoundDrawables(null, null, edit, null);
+    selected.setCompoundDrawablePadding(p.dp(6));
+    bindText(selected, () -> "Nozzle target  " + filamentTemperature + "°");
+    target.addView(selected, new LinearLayout.LayoutParams(-2, p.dp(32)));
+    bindings.add(() -> {
+      boolean enabled = ready() && !manual() && !jobState().equals("printing") && !commandBusy;
+      target.setEnabled(enabled);
+      target.setAlpha(enabled ? 1f : .55f);
+    });
+    add(automatic, target, 48);
+    p.gap(automatic, GUTTER);
     Button load = prepareButton("Load filament", "load", 1, () -> filamentMacro(true)),
         unload = prepareButton("Unload filament", "unload", 0, () -> filamentMacro(false));
     preparePriority(load, () -> !jobState().equals("paused"));
@@ -1743,19 +1768,22 @@ public final class MainActivity extends Activity {
     actionRow.addView(load);
     actionRow.addView(unload);
     TextView automaticHint = p.text("", 13, PanelUi.MUTED);
+    automaticHint.setGravity(Gravity.CENTER);
+    p.pad(automaticHint, GUTTER, 0);
     automaticHint.setMaxLines(2);
     bindText(automaticHint, () -> filamentReady() ? "Ready to load or unload"
         : "Heats before loading or unloading.");
     FrameLayout context = new FrameLayout(this);
-    context.addView(automaticHint);
+    target.addView(automaticHint);
     add(automatic, context, 48);
-    p.divider(automatic, GUTTER, 0);
-    for (int target : new int[] {200, 240}) {
-      if (target == 240) p.gap(automatic, GUTTER);
-      Button b = button(target == 200 ? "PLA 200°" : "ABS 240°", "filament", 0,
-          () -> { rememberFilamentTemperature(target); updateViews(); });
+    View space = new View(this);
+    add(automatic, space, GUTTER);
+    for (int preset : new int[] {200, 240}) {
+      if (preset == 240) p.gap(automatic, GUTTER);
+      Button b = button(preset == 200 ? "PLA 200°" : "ABS 240°", "filament", 0,
+          () -> { rememberFilamentTemperature(preset); updateViews(); });
       bindings.add(() -> {
-        PanelUi.selection(b, filamentTemperature == target, p);
+        PanelUi.selection(b, filamentTemperature == preset, p);
         b.setEnabled(!commandBusy);
       });
       automatic.addView(b, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -1776,8 +1804,17 @@ public final class MainActivity extends Activity {
         ? View.VISIBLE : View.GONE));
     gate(resume, () -> ready() && jobState().equals("paused"));
     context.addView(resume);
-    bindings.add(() -> automaticHint.setVisibility(cancel.getVisibility() == View.VISIBLE
-        || resume.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+    bindings.add(() -> {
+      boolean showAction = cancel.getVisibility() == View.VISIBLE || resume.getVisibility() == View.VISIBLE;
+      context.setVisibility(showAction ? View.VISIBLE : View.GONE);
+      space.setVisibility(showAction ? View.VISIBLE : View.GONE);
+      automaticHint.setVisibility(showAction ? View.GONE : View.VISIBLE);
+      int height = p.dp(showAction ? 48 : 104);
+      if (target.getLayoutParams().height != height) {
+        target.getLayoutParams().height = height;
+        target.requestLayout();
+      }
+    });
 
     Button warm = prepareButton("Heat nozzle", "heat", 0,
         () -> setTemperature("extruder", filamentTemperature, null));
@@ -1789,15 +1826,6 @@ public final class MainActivity extends Activity {
         && !filamentHeating());
     p.pad(warm, 4, 4);
     actionRow.addView(warm);
-  }
-
-  void feedSetting(LinearLayout parent, String label, Button setting) {
-    LinearLayout row = p.row();
-    row.addView(p.text(label, 14, PanelUi.TEXT), new LinearLayout.LayoutParams(0, -2, 1));
-    setting.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-    setting.setPaddingRelative(0, 0, p.dp(2), 0);
-    row.addView(setting, new LinearLayout.LayoutParams(p.dp(88), -1));
-    add(parent, row, 48);
   }
 
   void filamentTemperatureSheet() {
