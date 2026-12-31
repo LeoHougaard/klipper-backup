@@ -348,13 +348,14 @@ evaluation and available motion recordings with hashes. Use
 `python pixel-panel/scripts/record_ui.py verify` to check the archive.
 Historical versions explicitly say when their original APK is unavailable.
 
-The workspace and its actions travel together over 260 ms. The selection marker
-moves along the tab rail. A shared Filament shortcut changes position between
-Home and Move, and manual feed changes width between Move and Filament.
+The workspace and its actions move with the sidebar marker over 260 ms.
+Selecting a lower tab moves the pages down. Selecting a higher tab moves
+them up. Within Prepare, Move and Filament transition horizontally and
+the shared manual feed controls change width.
 The departing page is display-only. Taps in the moving workspace are ignored.
 The side controls remain available, including E-stop. Polling does not replay
 navigation. Disabling Android animators skips transitions. The desktop test
-samples all six routes between Home, Move and Filament and saves frames
+samples all five tabs and both directions within Prepare and saves frames
 under `.build/desktop/motion/`.
 Record actual normal/reduced-motion runs with
 `tests/record_ui_motion.py`; retain frame timing limitations rather than claiming

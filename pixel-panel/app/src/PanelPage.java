@@ -10,7 +10,7 @@ import android.widget.*;
 final class PanelPage extends FrameLayout {
   final FrameLayout deck;
   private final PanelUi ui;
-  private final View indicator;
+  final View indicator;
   private LinearLayout tabs;
   private int tab;
   private float startY;
@@ -78,7 +78,8 @@ final class PanelPage extends FrameLayout {
     View previous = body;
     startY = indicator.getTranslationY();
     horizontal = tab == index;
-    direction = horizontal ? (back ? -1 : 1) : Integer.signum(index - tab);
+    // Positive translation moves down the rail or right on a back gesture.
+    direction = horizontal ? (back ? 1 : -1) : Integer.signum(index - tab);
     tab = index;
     ui.selectTab(tabs, tab);
     body = next;
@@ -91,7 +92,7 @@ final class PanelPage extends FrameLayout {
     outgoing = previous;
     outgoing.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     ((ViewGroup) outgoing).setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-    pairControls();
+    if (horizontal) pairManualFeed();
     motion = ValueAnimator.ofFloat(0f, 1f);
     motion.setDuration(260);
     motion.setInterpolator(new PathInterpolator(.32f, 0, .22f, 1));
@@ -104,23 +105,20 @@ final class PanelPage extends FrameLayout {
 
   // The outgoing hierarchy is visual only. Lift a matching control out of it
   // and interpolate its actual bounds so labels and icons are never stretched.
-  private void pairControls() {
-    for (String name : new String[] {"manual-feed", "filament"}) {
-      View start = outgoing.findViewWithTag(name), end = body.findViewWithTag(name);
-      if (start == null || end == null) continue;
-      shared = start;
-      destination = end;
-      bounds(outgoing, start, from);
-      destination.setVisibility(INVISIBLE);
-      ViewGroup parent = (ViewGroup) start.getParent();
-      int slot = parent.indexOfChild(start);
-      ViewGroup.LayoutParams size = start.getLayoutParams();
-      parent.removeView(start);
-      parent.addView(new Space(getContext()), slot, size);
-      shared.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-      deck.addView(shared, new LayoutParams(from.width(), from.height()));
-      break;
-    }
+  private void pairManualFeed() {
+    View start = outgoing.findViewWithTag("manual-feed"), end = body.findViewWithTag("manual-feed");
+    if (start == null || end == null) return;
+    shared = start;
+    destination = end;
+    bounds(outgoing, start, from);
+    destination.setVisibility(INVISIBLE);
+    ViewGroup parent = (ViewGroup) start.getParent();
+    int slot = parent.indexOfChild(start);
+    ViewGroup.LayoutParams size = start.getLayoutParams();
+    parent.removeView(start);
+    parent.addView(new Space(getContext()), slot, size);
+    shared.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    deck.addView(shared, new LayoutParams(from.width(), from.height()));
   }
 
   private static void bounds(View root, View child, Rect out) {
@@ -133,8 +131,8 @@ final class PanelPage extends FrameLayout {
     // The actions belong to the same layout as their tools. Both move together.
     if (shared == null) {
       int distance = (horizontal ? deck.getWidth() : deck.getHeight()) + ui.dp(PanelUi.GUTTER);
-      shift(outgoing, -direction * t * distance);
-      shift(body, direction * (1 - t) * distance);
+      shift(outgoing, direction * t * distance);
+      shift(body, direction * (t - 1) * distance);
       return;
     }
     // Derive both pages' offsets from the same edge. No adjacent button can

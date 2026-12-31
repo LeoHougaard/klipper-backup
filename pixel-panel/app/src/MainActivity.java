@@ -1450,9 +1450,7 @@ public final class MainActivity extends Activity {
   }
 
   Button filamentShortcut() {
-    Button shortcut = button("Filament", "filament", 0, () -> openPrepare("Filament"));
-    shortcut.setTag("filament");
-    return shortcut;
+    return button("Filament", "filament", 0, () -> openPrepare("Filament"));
   }
 
   void movePage(LinearLayout body) {

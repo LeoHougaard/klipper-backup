@@ -487,14 +487,22 @@ public class PanelRenderTest {
   }
 
   // Sample the native animator and view layers without a device or wall-clock timing.
+  float selectedCenter() {
+    for (int i = 0; i < a.navigationRail.getChildCount(); i++) {
+      View item = a.navigationRail.getChildAt(i);
+      if (item.isSelected()) return (item.getTop() + item.getBottom()) / 2f;
+    }
+    throw new AssertionError("No active tab");
+  }
+
   void sampleMotion(String name, Runnable navigate) throws Exception {
     layoutPage();
     View old = a.panel.body;
     View rail = a.navigationRail, status = a.panel.status, stop = a.emergencyButton;
     View nozzle = find(status, "Set nozzle temperature"), bed = find(status, "Set bed temperature");
     Rect nozzleStart = bounds(nozzle), bedStart = bounds(bed);
-    String key = name.equals("move") || name.equals("material") ? "manual-feed" : "filament";
-    View shared = old.findViewWithTag(key);
+    float origin = selectedCenter();
+    View shared = old.findViewWithTag("manual-feed");
     Rect start = shared == null ? null : bounds(shared);
     navigate.run();
     layoutPage();
@@ -508,8 +516,9 @@ public class PanelRenderTest {
     Assert.assertSame(stop, a.emergencyButton);
     Assert.assertSame(nozzle, find(status, "Set nozzle temperature"));
     Assert.assertSame(bed, find(status, "Set bed temperature"));
-    View destination = page.body.findViewWithTag(key);
-    if (!name.equals("load") && !name.equals("return")) {
+    float delta = selectedCenter() - origin;
+    View destination = page.body.findViewWithTag("manual-feed");
+    if (delta == 0) {
       Assert.assertNotNull(shared);
       Assert.assertNotNull(destination);
       Assert.assertEquals(View.INVISIBLE, destination.getVisibility());
@@ -528,8 +537,18 @@ public class PanelRenderTest {
       Assert.assertEquals(1f, page.status.getAlpha(), 0f);
       Assert.assertEquals(0f, a.actionRow.getTranslationY(), 0f);
       Assert.assertEquals(0f, a.actionRow.getTranslationX(), 0f);
-      if (destination != null && shared != null) {
-        float t = (Float) page.motion.getAnimatedValue();
+      float t = (Float) page.motion.getAnimatedValue();
+      float marker = page.indicator.getTranslationY() + page.indicator.getHeight() / 2f;
+      Assert.assertEquals(name + " marker", origin + delta * t, marker, .01f);
+      if (delta != 0) {
+        float travel = Math.signum(delta) * (page.deck.getHeight() + a.p.dp(PanelUi.GUTTER));
+        Assert.assertEquals(name + " outgoing", travel * t, old.getTranslationY(), .01f);
+        Assert.assertEquals(name + " incoming", travel * (t - 1), page.body.getTranslationY(), .01f);
+        Assert.assertEquals(0f, old.getTranslationX(), 0f);
+        Assert.assertEquals(0f, page.body.getTranslationX(), 0f);
+      } else {
+        Assert.assertEquals(0f, old.getTranslationY(), 0f);
+        Assert.assertEquals(0f, page.body.getTranslationY(), 0f);
         Rect end = bounds(destination);
         Assert.assertEquals(start.left - page.deck.getLeft() - page.getPaddingLeft()
             + (end.left - start.left) * t, shared.getLeft(), 1f);
@@ -577,6 +596,10 @@ public class PanelRenderTest {
     sampleMotion("prepare", () -> find(a.navigationRail, "Open Prepare").performClick());
     sampleMotion("material", () -> find(a.actionRow, "Filament").performClick());
     sampleMotion("return", () -> find(a.navigationRail, "Open Home").performClick());
+    sampleMotion("more", () -> find(a.navigationRail, "Open More").performClick());
+    sampleMotion("camera", () -> find(a.navigationRail, "Open Camera").performClick());
+    sampleMotion("files", () -> find(a.navigationRail, "Open Files").performClick());
+    sampleMotion("top", () -> find(a.navigationRail, "Open Home").performClick());
     a.show("Files");
     layoutPage();
     View interrupted = a.panel.body;
