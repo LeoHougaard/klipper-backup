@@ -295,17 +295,19 @@ control and shares its distance and speed with Move. Manual nozzle heating remai
 available independently. Level refreshes the compensated heightmap; paper
 calibration stays under Maintenance.
 
-Status heater controls support sliding down/up in 5°C steps, with a live preview
-and one command on release. A cancelled gesture sends nothing. A tap opens the
-temperature presets. Custom numeric values use a built-in 48 dp keypad, range
-validation and explicit Apply; Android's IME stays hidden. Inline tuning values
-open the same editor; the duplicate overflow sheet is removed. Text fields retain
-Android's text keyboard, disable fullscreen extraction and support Done/Go. Back
-returns to the previous page; within custom temperature entry it returns to the
-temperature editor. Cancel discards a numeric edit and returns to that context;
-Close dismisses ordinary sheets. Numeric palettes offer common axis distances,
-feed rates and filament temperatures while retaining exact entry. The selected
-filament temperature appears on the Filament screen and survives app restart.
+Tap a temperature, axis position, distance or speed for a row of presets
+and a slider. Distance, speed and filament presets select the local value
+immediately. Heater and absolute position presets preview the target until
+you tap **Set** or **Move to**. Nozzle and bed sliders use 1°C increments.
+The separate heater rail drag gesture still adjusts in 5°C steps and
+commits on release. Cancelling the gesture sends nothing.
+
+The Z step slider normally spans up to 10 mm and manual feed up to 50 mm.
+Larger existing settings extend the slider to include the selected value.
+**Custom** opens the numeric keypad for exact entry over the full allowed
+range. Cancel returns to the picker. The selected filament temperature
+survives restart. Text fields retain Android's keyboard with fullscreen
+extraction disabled.
 
 Native color roles and geometry live in `PanelUi.java`. Mint marks primary
 actions and the active tab, amber indicates heating and pauses, and red identifies E-stop.

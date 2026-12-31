@@ -1,5 +1,18 @@
 # Pixel panel verification
 
+## Touch value selection, 2026-12-31
+
+The Android 15 desktop render test exercised a Z distance preset, extrusion
+speed selection, preview and cancellation of an absolute X move, a nozzle
+slider drag, Off, fine adjustment and returning from the custom keypad.
+The drag changed the draft to 200°C while the fixture target stayed at
+240°C. The test also checked the slider's 48 dp touch height.
+
+The offline demo passed scripted preset, drag, cancellation and custom
+entry checks, including independent material and heater settings. The
+Python emulator workflows were syntax checked only. No physical printer
+or Pixel was used.
+
 ## Prepare touch layout, 2026-12-31
 
 The Android 15 desktop test passed the 48 dp target and text checks,

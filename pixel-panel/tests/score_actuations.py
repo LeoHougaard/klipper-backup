@@ -121,6 +121,8 @@ def main():
 
     def set_parameter(label, value):
         click(label)
+        if any(n.get('text') == 'Custom' for n in snapshot().iter('node')):
+            click('Custom')
         click('Clear')
         for char in str(value):
             click('Decimal point' if char == '.' else 'Digit ' + char)
@@ -147,9 +149,18 @@ def main():
         click('Home')
         t = Trace('Exact E distance and speed', results)
         t.press('Prepare')
-        t.press('Extrusion distance'); t.number('7.5')
-        t.press('E movement speed'); t.number(4)
-        t.press('Feed')
+        t.press('Extrusion distance')
+        presets = any(n.get('content-desc') == 'Use 7.5 mm' for n in snapshot().iter('node'))
+        if presets:
+            t.press('Use 7.5 mm')
+            t.press('E movement speed')
+            t.press('Use 4 mm/s')
+            t.press('Feed 7.5 mm')
+        else:
+            t.number('7.5')
+            t.press('E movement speed')
+            t.number(4)
+            t.press('Feed')
         wait_until(lambda: 'G1 E7.5 F240' in scripts()[-1], 'exact extrusion')
         t.save(correct_command=True)
         set_parameter('Extrusion distance', 5); set_parameter('E movement speed', 3)

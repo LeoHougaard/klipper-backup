@@ -44,8 +44,8 @@ def main():
                         'axis_minimum':[0,0,-1.5],'axis_maximum':[120,120,120]})
         wait_text('Ready'); click('Prepare')
         for axis, speed in [('XY',40),('Z',2),('E',4)]:
-            click(axis + ' movement speed'); number(speed)
-        click('Extrusion distance'); number(5)
+            click(axis + ' movement speed'); click('Custom'); number(speed)
+        click('Extrusion distance'); click('Use 5 mm')
         before = len(scripts())
         click('X +')
         wait_until(lambda: len(scripts()) == before+1, 'Prepare XY jog')
@@ -53,7 +53,7 @@ def main():
         click('Z +')
         wait_until(lambda: len(scripts()) == before+2, 'Prepare Z jog')
         assert 'G0 Z0.1 F120' in scripts()[-1]
-        click('Feed')
+        click('Feed 5 mm')
         wait_until(lambda: len(scripts()) == before+3, 'Prepare E jog')
         assert 'G1 E5 F240' in scripts()[-1]
         root = snapshot()
@@ -77,7 +77,7 @@ def main():
         click('X −')
         wait_until(lambda: len(scripts()) == before+1, 'dedicated Move XY jog')
         assert 'G0 X-10 F2400' in scripts()[-1]
-        click('Retract')
+        click('Retract 5 mm')
         wait_until(lambda: len(scripts()) == before+2, 'dedicated Move E retraction')
         assert 'G1 E-5 F240' in scripts()[-1]
         state(print_stats={'state':'paused','filename':'test-plate.gcode'})
@@ -89,7 +89,7 @@ def main():
         state(print_stats={'state':'printing','filename':'test-plate.gcode'})
         wait_text('Printing')
         root = snapshot()
-        assert not any(n.get('enabled') == 'true' and n.get('text') in ('X +','Y +','Z +','Feed') for n in root.iter('node'))
+        assert not any(n.get('enabled') == 'true' and n.get('text') in ('X +','Y +','Z +','Feed 5 mm') for n in root.iter('node'))
         click('Home')
         click('Speed 100%'); number(115)
         wait_until(lambda: scripts()[-1] == 'M220 S115', 'direct print speed')
@@ -105,8 +105,8 @@ def main():
             state(**original)
             click('Prepare')
             for axis, speed in [('XY',20),('Z',5),('E',3)]:
-                click(axis+' movement speed'); number(speed)
-            click('Extrusion distance'); number(5)
+                click(axis+' movement speed'); click('Custom'); number(speed)
+            click('Extrusion distance'); click('Use 5 mm')
             click('Home')
         finally:
             state(**original)

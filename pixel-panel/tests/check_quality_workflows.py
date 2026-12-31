@@ -64,11 +64,10 @@ def main():
         wait_text("At temperature")
         capture("02-paused-filament")
         click("Set nozzle temperature")
-        click("−5°")
-        click("−5°")
+        click("230°")
         send_and_observe(fixture, "Set 230°", "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=230")
         fixture.status["extruder"].update(temperature=180, can_extrude=True)
-        wait_until(lambda: any(n.get("content-desc") == "Filament temperature" and n.get("text") == "230°"
+        wait_until(lambda: any(n.get("text") == "Nozzle target  230°"
                                for n in snapshot().iter("node")), "retained 230° filament target")
         capture("06-custom-heating")
         fixture.status["extruder"].update(temperature=230, can_extrude=True)
@@ -80,7 +79,7 @@ def main():
         click("Set 0°")
         click("Turn heater off")
         fixture.status["extruder"].update(temperature=22, can_extrude=False)
-        wait_until(lambda: any(n.get("content-desc") == "Filament temperature" and n.get("text") == "230°"
+        wait_until(lambda: any(n.get("text") == "Nozzle target  230°"
                                for n in snapshot().iter("node")), "retained 230° filament target")
         assert fixture.status["extruder"]["target"] == 0
         capture("08-custom-heater-off")

@@ -62,8 +62,8 @@ def main():
               extruder={'temperature': 22, 'target': 0, 'can_extrude': False})
         click('Prepare'); click('Filament'); click('PLA 200°')
         before = len(scripts())
-        click('Filament temperature'); enter('230')
-        wait_until(lambda: any(n.get('content-desc') == 'Filament temperature' and n.get('text') == '230°'
+        click('Filament temperature'); click('Custom'); enter('230')
+        wait_until(lambda: any(n.get('text') == 'Nozzle target  230°'
                               for n in snapshot().iter('node')), 'custom material temperature readback')
         assert len(scripts()) == before, 'Selecting material must not turn a heater on'
         capture('01-custom-cold')
@@ -77,8 +77,8 @@ def main():
 
         state(extruder={'temperature': 230, 'target': 230, 'can_extrude': True})
         wait_text('At temperature')
-        click('Extrusion distance'); enter('7.5')
-        click('E movement speed'); enter('4')
+        click('Extrusion distance'); click('Use 7.5 mm')
+        click('E movement speed'); click('Use 4 mm/s')
         click('Feed 7.5 mm')
         wait_until(lambda: 'G1 E7.5 F240' in scripts()[-1], 'editable manual feed')
         click('Retract 7.5 mm')
@@ -103,8 +103,8 @@ def main():
         click('Home')
         state(**original)
         click('Prepare')
-        click('Extrusion distance'); enter('5')
-        click('E movement speed'); enter('3')
+        click('Extrusion distance'); click('Use 5 mm')
+        click('E movement speed'); click('Use 3 mm/s')
         click('Filament'); click('PLA 200°'); click('Home')
 
 

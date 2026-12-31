@@ -24,7 +24,7 @@ def main():
         click('Filament')
         before = len(scripts())
         click('Filament temperature'); click('Use 240 °C')
-        wait_until(lambda: any(n.get('content-desc') == 'Filament temperature' and n.get('text') == '240°'
+        wait_until(lambda: any(n.get('text') == 'Nozzle target  240°'
                               for n in snapshot().iter('node')), 'visible filament target')
         assert len(scripts()) == before
         device('screenshot', str((args.output/'filament-abs.png').resolve()))
@@ -32,7 +32,7 @@ def main():
                '--launch-args=http://127.0.0.1:18725')
         verify_fixture(18725)
         click('Filament')
-        wait_until(lambda: any(n.get('content-desc') == 'Filament temperature' and n.get('text') == '240°'
+        wait_until(lambda: any(n.get('text') == 'Nozzle target  240°'
                               for n in snapshot().iter('node')), 'remembered material after restart')
         click('Load filament'); wait_text('Heating to 240°')
         assert scripts()[before:] == ['SET_HEATER_TEMPERATURE HEATER=extruder TARGET=240']

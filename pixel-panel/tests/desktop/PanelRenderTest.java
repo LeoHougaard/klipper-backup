@@ -416,12 +416,28 @@ public class PanelRenderTest {
     }
     a.show("Prepare", false);
     Assert.assertTrue(find(a.workspace, "Z move distance").performClick());
+    renderSheet("step-picker");
     Assert.assertTrue(find(a.activeDialog.getWindow().getDecorView(), "Use 1 mm").performClick());
     Assert.assertEquals(1, a.zStep, 0);
     Assert.assertEquals(10, a.xyStep, 0);
     Assert.assertEquals(5, a.extrudeStep, 0);
     a.zStep = .1;
     Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Assert.assertTrue(find(a.workspace, "E movement speed").performClick());
+    View speed = a.activeDialog.getWindow().getDecorView();
+    Assert.assertNotNull(find(speed, "Apply 3 mm/s"));
+    Assert.assertTrue(find(speed, "Use 4 mm/s").performClick());
+    Assert.assertEquals(4, a.extrudeSpeed, 0);
+    a.extrudeSpeed = 3;
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Assert.assertTrue(find(a.workspace, "Set X position").performClick());
+    View position = a.activeDialog.getWindow().getDecorView();
+    Assert.assertTrue(find(position, "Use 80 mm").performClick());
+    Assert.assertNotNull(find(position, "Move to 80 mm"));
+    Assert.assertFalse(a.commandBusy);
+    Assert.assertTrue(find(position, "Cancel").performClick());
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Assert.assertEquals(60, a.obj("toolhead").getJSONArray("position").getDouble(0), 0);
     a.tell("Response not confirmed. Check printer status before retrying.", PanelUi.DANGER);
     a.updateViews();
     render("move-warning");
@@ -461,6 +477,25 @@ public class PanelRenderTest {
     Assert.assertTrue(matches.get(0).performClick());
     Assert.assertTrue(a.activeDialog.isShowing());
     renderSheet("editor");
+    View picker = a.activeDialog.getWindow().getDecorView();
+    SeekBar slider = (SeekBar) find(picker, "Nozzle temperature slider");
+    Assert.assertTrue(slider.getHeight() >= a.p.dp(48));
+    tap(slider, slider.getWidth() * .25f, slider.getHeight() / 2f,
+        slider.getWidth() / 2f, slider.getHeight() / 2f);
+    Assert.assertEquals(200, slider.getProgress());
+    Assert.assertNotNull(find(picker, "Set 200°"));
+    Assert.assertEquals(240, a.obj("extruder").getDouble("target"), 0);
+    Assert.assertTrue(find(picker, "Off").performClick());
+    Assert.assertNotNull(find(picker, "Set 0°"));
+    Assert.assertTrue(find(picker, "200°").performClick());
+    Assert.assertNotNull(find(picker, "Set 200°"));
+    Assert.assertTrue(find(picker, "+1°").performClick());
+    Assert.assertNotNull(find(picker, "Set 201°"));
+    Assert.assertFalse(a.commandBusy);
+    Assert.assertTrue(find(picker, "Custom target").performClick());
+    Assert.assertTrue(find(a.activeDialog.getWindow().getDecorView(), "Cancel").performClick());
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Assert.assertNotNull(find(a.activeDialog.getWindow().getDecorView(), "Set 201°"));
     for (int right : new int[] {132, 106}) {
       WindowInsets insets = new WindowInsets.Builder()
           .setInsets(WindowInsets.Type.systemBars(), Insets.of(238 - right, 0, right, 48)).build();
@@ -659,12 +694,13 @@ public class PanelRenderTest {
 
   void renderSheet(String name) throws Exception {
     View view = ((ViewGroup) a.activeDialog.findViewById(android.R.id.content)).getChildAt(0);
+    int width = a.p.dp(Math.min(a.sheetWidthDp, 520));
     view.measure(
-        View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
         View.MeasureSpec.makeMeasureSpec(792, View.MeasureSpec.AT_MOST));
-    view.layout(0, 0, 720, view.getMeasuredHeight());
+    view.layout(0, 0, width, view.getMeasuredHeight());
     scan(view, name);
-    Bitmap b = Bitmap.createBitmap(720, view.getHeight(), Bitmap.Config.ARGB_8888);
+    Bitmap b = Bitmap.createBitmap(width, view.getHeight(), Bitmap.Config.ARGB_8888);
     b.eraseColor(PanelUi.SURFACE);
     view.draw(new Canvas(b));
     try (FileOutputStream out = new FileOutputStream(name + ".png")) {

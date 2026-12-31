@@ -1562,12 +1562,17 @@ public final class MainActivity extends Activity {
 
   Button motionDistanceButton(String axis) {
     boolean e = axis.equals("E"), z = axis.equals("Z");
-    Button distance = motionSetting(() -> numberSheet(
-        (e ? "Extrusion distance" : axis + " move distance") + " (mm)", e ? extrudeStep : z ? zStep : xyStep,
-        e ? .1 : .001, e ? extrusionLimit(status) : 120,
-        v -> { if (e) extrudeStep = v; else if (z) zStep = v; else xyStep = v;
-          dismissSheet(); updateViews(); }, this::dismissSheet,
-        e ? new double[] {1, 5, 10} : z ? new double[] {.01, .1, 1} : new double[] {.1, 1, 10}, "mm"));
+    Button distance = motionSetting(() -> amountSheet(
+        e ? "Extrusion distance" : axis + " move distance", e ? extrudeStep : z ? zStep : xyStep,
+        e ? .1 : .001, e ? extrusionLimit(status) : 120, e ? 50 : z ? 10 : 120, z ? .01 : .1,
+        "mm", e ? new double[] {1, 2, 5, 7.5, 10, 25, 50}
+            : z ? new double[] {.01, .05, .1, .5, 1, 5, 10}
+                : new double[] {.1, .5, 1, 5, 10, 25, 50},
+        AmountType.SETTING, v -> {
+          if (e) extrudeStep = v; else if (z) zStep = v; else xyStep = v;
+          dismissSheet();
+          updateViews();
+        }));
     distance.setContentDescription(e ? "Extrusion distance" : axis + " move distance");
     bindText(distance, () -> trimNumber(e ? extrudeStep : z ? zStep : xyStep) + " mm");
     return distance;
@@ -1595,11 +1600,17 @@ public final class MainActivity extends Activity {
   }
 
   void motionSpeedSheet(String axis) {
-    numberSheet(axis + " speed (mm/s)", motionSpeed(axis), .1, motionSpeedLimit(status, axis),
-        v -> { if (axis.equals("XY")) xySpeed = v; else if (axis.equals("Z")) zSpeed = v; else extrudeSpeed = v;
-          dismissSheet(); updateViews(); }, this::dismissSheet,
-        axis.equals("XY") ? new double[] {5, 20, 50} : axis.equals("Z") ? new double[] {1, 5, 10}
-            : new double[] {1, 3, 5}, "mm/s");
+    boolean xy = axis.equals("XY"), z = axis.equals("Z");
+    double max = motionSpeedLimit(status, axis);
+    amountSheet(axis + " speed", motionSpeed(axis), .1, max, max, xy ? 1 : .1, "mm/s",
+        xy ? new double[] {5, 10, 20, 30, 50, 75, 100}
+            : z ? new double[] {.5, 1, 2, 3, 5, 10, 15}
+                : new double[] {.5, 1, 2, 3, 4, 5, 10},
+        AmountType.SETTING, v -> {
+          if (xy) xySpeed = v; else if (z) zSpeed = v; else extrudeSpeed = v;
+          dismissSheet();
+          updateViews();
+        });
   }
 
   void printSpeedSheet() {
@@ -1613,9 +1624,11 @@ public final class MainActivity extends Activity {
     Button position = button("", null, PanelUi.SETTING, () -> {
       try {
         JSONObject t = obj("toolhead");
-        numberSheet(axis + " position (mm)", t.getJSONArray("position").getDouble(index),
-            t.getJSONArray("axis_minimum").getDouble(index), t.getJSONArray("axis_maximum").getDouble(index),
-            v -> moveAxis(axis, v, true), this::dismissSheet);
+        double max = t.getJSONArray("axis_maximum").getDouble(index);
+        amountSheet(axis + " position", t.getJSONArray("position").getDouble(index),
+            t.getJSONArray("axis_minimum").getDouble(index), max, max, index == 2 ? .01 : .1, "mm",
+            new double[] {0, 20, 40, 60, 80, 100, 120}, AmountType.POSITION,
+            v -> moveAxis(axis, v, true));
       } catch (Exception e) { tell("Position or travel limits unavailable", PanelUi.AMBER); }
     });
     position.setTextSize(15);
@@ -1829,10 +1842,10 @@ public final class MainActivity extends Activity {
   }
 
   void filamentTemperatureSheet() {
-    numberSheet("Filament temperature (°C)", filamentTemperature,
-        minimumExtrudeTemperature(status), heaterMax(status, "extruder"),
-        v -> { rememberFilamentTemperature((int) Math.round(v)); dismissSheet(); updateViews(); },
-        this::dismissSheet, new double[] {200, 240}, "°C");
+    double max = heaterMax(status, "extruder");
+    amountSheet("Filament temperature", filamentTemperature, minimumExtrudeTemperature(status),
+        max, max, 1, "°C", new double[] {170, 190, 200, 210, 220, 230, 240}, AmountType.SETTING,
+        v -> { rememberFilamentTemperature((int) Math.round(v)); dismissSheet(); updateViews(); });
   }
 
   void rememberFilamentTemperature(int target) {
@@ -2508,106 +2521,117 @@ public final class MainActivity extends Activity {
   }
 
   void temperatureSheet(String heater) {
-    LinearLayout body =
-        sheet(heater.equals("extruder") ? "Nozzle temperature" : "Bed temperature", 420);
+    boolean nozzle = heater.equals("extruder");
+    String title = nozzle ? "Nozzle temperature" : "Bed temperature";
     double max = heaterMax(status, heater);
     if (!ready() || !Double.isFinite(max)) {
-      subtext(body, "Connect to the printer to read its temperature limits.");
+      information(title, "Connect to the printer to read its temperature limits.");
       return;
     }
-    final double[] target = {finite(obj(heater), "target")};
-    if (!Double.isFinite(target[0])) target[0] = 0;
-    TextView current = p.text("Current " + temperature(heater), 14, PanelUi.MUTED);
-    body.addView(current);
-    p.gap(body, 10);
-    LinearLayout adjust = p.row();
-    adjust.addView(
-        p.text("Target", 15, PanelUi.TEXT), new LinearLayout.LayoutParams(0, p.dp(48), 1));
-    Button
-        minus =
-            button(
-                "−5°",
-                null,
-                0,
-                () -> {
-                  target[0] = Math.max(0, target[0] - 5);
-                  updateViews();
-                }),
-        plus =
-            button(
-                "+5°",
-                null,
-                0,
-                () -> {
-                  target[0] = Math.min(max, target[0] + 5);
-                  updateViews();
-                });
-    p.pad(minus, 4, 8);
-    p.pad(plus, 4, 8);
-    adjust.addView(minus, new LinearLayout.LayoutParams(p.dp(56), p.dp(48)));
-    TextView number = p.text("", 26, PanelUi.TEXT);
-    number.setGravity(Gravity.CENTER);
-    adjust.addView(number, new LinearLayout.LayoutParams(p.dp(72), p.dp(48)));
-    adjust.addView(plus, new LinearLayout.LayoutParams(p.dp(56), p.dp(48)));
-    body.addView(adjust);
-    p.gap(body, 12);
-    LinearLayout presets = p.row();
-    int[] choices =
-        heater.equals("extruder") ? new int[] {0, 170, 200, 240} : new int[] {0, 60, 100};
-    for (int n : choices) {
-      if (n > max) continue;
-      Button b =
-          button(
-              n == 0 ? "Off" : n + "°",
-              null,
-              0,
-              () -> {
-                target[0] = n;
-                updateViews();
-              });
-      p.weighted(presets, b, 48);
-      dialogBindings.add(() -> {
-        PanelUi.selection(b, target[0] == n, p);
-      });
+    double target = finite(obj(heater), "target");
+    amountSheet(title, Double.isFinite(target) ? target : 0, 0, max, max, 1, "°C",
+        nozzle ? new double[] {0, 170, 200, 210, 220, 230, 240}
+            : new double[] {0, 50, 60, 70, 80, 90, 100},
+        nozzle ? AmountType.NOZZLE : AmountType.BED,
+        v -> setTemperature(heater, v, this::dismissSheet));
+  }
+
+  enum AmountType { SETTING, POSITION, NOZZLE, BED }
+
+  // Presets may immediately change a local setting. Moving or heating always
+  // requires the separate action button, even after dragging the slider.
+  void amountSheet(String title, double initial, double min, double max, double sliderLimit,
+      double tick, String unit, double[] choices, AmountType type, DoubleConsumer accept) {
+    if (!Double.isFinite(min) || !Double.isFinite(max) || max <= min || !Double.isFinite(initial)) {
+      information(title, "Printer limits unavailable.");
+      return;
     }
-    add(body, presets, 48);
-    p.gap(body, 12);
-    Button apply =
-        button(
-            "Set target", "check", 1, () -> setTemperature(heater, target[0], this::dismissSheet));
-    dialogGate(apply, this::ready);
-    dialogBindings.add(() -> {
-      number.setText(value(target[0], 0) + "°");
-      apply.setText("Set " + value(target[0], 0) + "°");
-      current.setText("Current " + temperature(heater) + " · Max " + (int) max + "°");
+    boolean quick = type == AmountType.SETTING, position = type == AmountType.POSITION;
+    boolean heater = !quick && !position;
+    String suffix = unit.equals("°C") ? "°" : " " + unit;
+    LinearLayout body = sheet(title, 520);
+    if (quick || position) dialogClose.setText("Cancel");
+    double[] draft = {Math.min(max, Math.max(min, initial))};
+    double limit = Math.min(max, Math.max(sliderLimit, draft[0]));
+    LinearLayout adjust = p.row();
+    TextView number = p.text("", 28, PanelUi.ACCENT);
+    number.setGravity(Gravity.CENTER);
+    number.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    LinearLayout presets = p.row();
+    Map<Button, Double> values = new LinkedHashMap<>();
+    SeekBar slider = new SeekBar(this);
+    slider.setContentDescription(title + " slider");
+    slider.setProgressTintList(android.content.res.ColorStateList.valueOf(PanelUi.ACCENT));
+    android.graphics.drawable.GradientDrawable thumb = p.shape(PanelUi.ACCENT, 12);
+    thumb.setSize(p.dp(22), p.dp(22));
+    slider.setThumb(thumb);
+    slider.setThumbOffset(p.dp(11));
+    slider.setSplitTrack(false);
+    slider.setMinHeight(p.dp(5));
+    slider.setMaxHeight(p.dp(5));
+    int firstTick = (int) Math.floor(min / tick);
+    slider.setMax((int) Math.ceil(limit / tick) - firstTick);
+    Button apply = button("", "check", 1, () -> accept.accept(draft[0]));
+    dialogGate(apply, () -> quick || (position ? manualMotionAllowed() : ready() && !manual()));
+    DoubleConsumer select = v -> {
+      double n = Math.max(min, Math.min(max, Math.round(v * 10000) / 10000d));
+      draft[0] = n;
+      String label = trimNumber(n) + suffix;
+      number.setText(label);
+      apply.setText(quick ? "Apply " + label : position ? "Move to " + label : "Set " + label);
+      int progress = n == min ? 0 : n == limit ? slider.getMax() : (int) Math.round(n / tick) - firstTick;
+      slider.setProgress(progress);
+      slider.setStateDescription(label);
+      values.forEach((b, preset) -> PanelUi.selection(b, n == preset, p));
+    };
+    String delta = trimNumber(tick) + (unit.equals("°C") ? "°" : "");
+    Button minus = button("−" + delta, null, 0, () -> select.accept(draft[0] - tick));
+    Button plus = button("+" + delta, null, 0, () -> select.accept(draft[0] + tick));
+    adjust.addView(minus, new LinearLayout.LayoutParams(p.dp(80), -1));
+    adjust.addView(number, new LinearLayout.LayoutParams(0, -1, 1));
+    adjust.addView(plus, new LinearLayout.LayoutParams(p.dp(80), -1));
+    add(body, adjust, 52);
+    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onStartTrackingTouch(SeekBar bar) {}
+      public void onStopTrackingTouch(SeekBar bar) {}
+      public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+        if (user) select.accept(progress == 0 ? min : progress == bar.getMax() ? limit
+            : (firstTick + progress) * tick);
+      }
     });
+    add(body, slider, 48);
+    for (double n : choices) {
+      if (n < min || n > max) continue;
+      String label = heater && n == 0 ? "Off" : trimNumber(n) + (unit.equals("°C") ? "°" : "");
+      Button b = button(label, null, 0, () -> {
+        if (quick) accept.accept(n); else select.accept(n);
+      });
+      values.put(b, n);
+      if (!heater) b.setContentDescription("Use " + trimNumber(n) + " " + unit);
+      p.pad(b, 1, 2);
+      p.weighted(presets, b, 52);
+    }
+    if (presets.getChildCount() > 0) add(body, presets, 52);
+    if (heater) {
+      TextView current = p.text("", 14, PanelUi.MUTED);
+      current.setGravity(Gravity.CENTER);
+      add(body, current, 32);
+      String key = type == AmountType.NOZZLE ? "extruder" : "heater_bed";
+      dialogBindings.add(() -> current.setText("Current " + temperature(key) + "  ·  Max " + (int) max + "°"));
+    }
+    String customTitle = heater ? (type == AmountType.NOZZLE ? "Nozzle" : "Bed") + " target (°C)"
+        : title + " (" + unit + ")";
+    Button custom = button(heater ? "Custom target" : "Custom", "edit", 0,
+        () -> numberSheet(customTitle, draft[0], min, max, accept,
+            () -> amountSheet(title, draft[0], min, max, sliderLimit, tick, unit, choices, type, accept)));
     dialogFooter.setVisibility(View.VISIBLE);
-    rowButtons(
-        dialogFooter,
-        button(
-            "Custom target",
-            null,
-            0,
-            () ->
-                numberSheet(
-                    (heater.equals("extruder") ? "Nozzle" : "Bed") + " target (°C)",
-                    target[0],
-                    0,
-                    max,
-                    v -> setTemperature(heater, v, this::dismissSheet),
-                    () -> temperatureSheet(heater))),
-        apply);
+    rowButtons(dialogFooter, custom, apply);
+    select.accept(draft[0]);
     updateViews();
   }
 
   void numberSheet(
       String title, double initial, double min, double max, DoubleConsumer accept, Runnable back) {
-    numberSheet(title, initial, min, max, accept, back, null, "");
-  }
-
-  void numberSheet(
-      String title, double initial, double min, double max, DoubleConsumer accept, Runnable back,
-      double[] choices, String unit) {
     hideKeyboard();
     LinearLayout body = sheet(title, 480);
     dialogClose.setText("Cancel");
@@ -2644,19 +2668,6 @@ public final class MainActivity extends Activity {
     p.gap(entry, 4);
     TextView range = p.text(trimNumber(min) + " – " + trimNumber(max), 12, PanelUi.MUTED);
     add(entry, range, 24);
-    if (choices != null) {
-      p.gap(entry, 8);
-      LinearLayout quick = p.row();
-      for (double choice : choices) {
-        if (choice < min || choice > max) continue;
-        Button preset = button(trimNumber(choice) + " " + unit, null,
-            Math.abs(initial - choice) < .000001 ? 3 : 0, () -> accept.accept(choice));
-        preset.setContentDescription("Use " + trimNumber(choice) + " " + unit);
-        p.pad(preset, 4, 8);
-        p.weighted(quick, preset, 48);
-      }
-      add(entry, quick, 48);
-    }
     p.gap(entry, 8);
     add(entry, button("Clear", null, 0, () -> input.setText("")), 48);
     p.gap(entry, 8);
