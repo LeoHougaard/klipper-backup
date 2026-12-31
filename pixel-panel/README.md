@@ -7,8 +7,12 @@ is the base Pixel 10 on Android 17. Klipper stays on the existing BTT Pi.
 ## Current app
 
 - Landscape in either direction, muted dark colors, 48 dp minimum controls, and
-  hardware-reported safe margins for both the camera cutout and rounded corners.
+  equal left and right margins based on the larger camera inset. The bottom
+  actions extend toward the rounded corners only when Android reports the
+  camera above them. Navigation and E-stop keep their positions across pages.
 - Home pairs the latest or active plate with printer status and temperatures.
+  The model and its filename form one target. Nozzle and bed readings sit
+  side by side with their targets directly below their labels.
   Tap **Review print** or the model to inspect a file. **Start print** is a
   separate action in the review. Use **Files** to choose another plate.
   **Filament** opens the material, load and unload controls. **Preheat**
@@ -169,8 +173,10 @@ rounded backgrounds on passive groups and labels. It also opens the tuning
 and nozzle editors. The PNGs in `pixel-panel/.build/desktop/` are simulated
 views. The `-left` and `-right` images apply synthetic Android insets to the
 activity using the measured Pixel corner radii and camera clearance, plus a
-24 dp gesture area. The camera circle is illustrative. Tests also check for
-equal overview columns, stationary E-stop placement, navigation into file review
+24 dp gesture area. The camera circle is illustrative. Each pair must be
+pixel-identical. Use the left set alone for a consistent walkthrough.
+Tests also check for equal overview columns, fixed navigation and E-stop
+placement, cutout clearance, navigation into file review
 and filament handling, visible heater targets, jog cancellation across sectors
 and editor placement after the cutout changes sides. Hardware, device-reported
 insets and service startup still need a device test.

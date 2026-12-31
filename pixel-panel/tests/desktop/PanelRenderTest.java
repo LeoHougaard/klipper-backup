@@ -18,6 +18,7 @@ import org.robolectric.annotation.*;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PanelRenderTest {
   MainActivity a;
+  Rect firstStop, firstNavigation;
 
   void render(String name) throws Exception {
     View view = ((ViewGroup) a.findViewById(android.R.id.content)).getChildAt(0);
@@ -34,6 +35,8 @@ public class PanelRenderTest {
         "cancelling", "move-warning", "paused-filament", "More", "offline", "Files").contains(name)) {
       pixel(view, name, false);
       pixel(view, name, true);
+      Assert.assertEquals(name + " changed with camera side", -1L,
+          Files.mismatch(Paths.get(name + "-left.png"), Paths.get(name + "-right.png")));
     }
     try (FileOutputStream out = new FileOutputStream(name + ".png")) {
       b.compress(Bitmap.CompressFormat.PNG, 100, out);
@@ -96,16 +99,20 @@ public class PanelRenderTest {
   void pixel(View view, String name, boolean reverse) throws Exception {
     View decor = a.getWindow().getDecorView();
     Insets cutout = Insets.of(reverse ? 0 : 132, 0, reverse ? 132 : 0, 0);
+    Rect camera = reverse ? new Rect(1714, 352, 1846, 470) : new Rect(0, 352, 132, 470);
     WindowInsets.Builder insets = new WindowInsets.Builder()
-        .setDisplayCutout(new DisplayCutout(cutout, null, null, null, null))
+        .setDisplayCutout(new DisplayCutout(cutout, reverse ? null : camera, null,
+            reverse ? camera : null, null))
         .setInsets(WindowInsets.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, 48));
     for (int i = 0; i < 4; i++) {
       insets.setRoundedCorner(i, new RoundedCorner(i, 106,
           i == 0 || i == 3 ? 106 : 1741, i < 2 ? 106 : 717));
     }
     decor.dispatchApplyWindowInsets(insets.build());
-    Assert.assertEquals(reverse ? 106 : 132, decor.getPaddingLeft());
-    Assert.assertEquals(reverse ? 132 : 106, decor.getPaddingRight());
+    Assert.assertEquals(decor.getPaddingLeft(), decor.getPaddingRight());
+    Assert.assertEquals(132, decor.getPaddingLeft() + a.contentRow.getPaddingLeft());
+    Assert.assertEquals(132, decor.getPaddingRight() + a.contentRow.getPaddingRight());
+    Assert.assertTrue(decor.getPaddingLeft() < 106);
     Assert.assertEquals(48, decor.getPaddingBottom());
     float scale = 420f / 320;
     int left = Math.round(decor.getPaddingLeft() * scale);
@@ -120,25 +127,34 @@ public class PanelRenderTest {
     pen.setColor(PanelUi.BG);
     c.drawRoundRect(0, 0, 2424, 1080, 138, 138, pen);
     c.save();
+    android.graphics.Path glass = new android.graphics.Path();
+    glass.addRoundRect(0, 0, 2424, 1080, 138, 138, android.graphics.Path.Direction.CW);
+    c.clipPath(glass);
     c.translate(left, 0);
     c.scale(scale, scale);
     view.draw(c);
     c.restore();
     scan(view, name + " Pixel");
     checkBounds(view, 0, 0, width, height);
+    Assert.assertTrue(decor.getPaddingLeft() + view.getPaddingLeft() >=
+        106 - Math.sqrt(106 * 106 - 90 * 90));
     if (a.overviewVisible) checkOverview();
     Rect stop = new Rect(0, 0, a.emergencyButton.getWidth(), a.emergencyButton.getHeight());
     ((ViewGroup) view).offsetDescendantRectToMyCoords(a.emergencyButton, stop);
     Assert.assertEquals(width - a.p.dp(8), stop.right);
     Assert.assertEquals(height - a.p.dp(8), stop.bottom);
+    Rect nav = new Rect(0, 0, a.navigationRail.getWidth(), a.navigationRail.getHeight());
+    ((ViewGroup) view).offsetDescendantRectToMyCoords(a.navigationRail, nav);
+    if (firstStop == null) {
+      firstStop = stop;
+      firstNavigation = nav;
+    }
+    Assert.assertEquals(name + " moved emergency stop", firstStop, stop);
+    Assert.assertEquals(name + " moved navigation", firstNavigation, nav);
     decor.dispatchApplyWindowInsets(new WindowInsets.Builder().build());
     pen.setColor(Color.BLACK);
     c.drawCircle(reverse ? 2336 : 88, 540, 52, pen);
-    pen.setColor(0xff292b30);
-    pen.setStyle(Paint.Style.STROKE);
-    pen.setStrokeWidth(2);
-    c.drawCircle(reverse ? 2336 : 88, 540, 52, pen);
-    pen.setStyle(Paint.Style.FILL);
+    // A black lens on a black margin needs no artificial outline.
     pen.setColor(0xffbbbbbb);
     c.drawRoundRect(1070, 1044, 1354, 1054, 5, 5, pen);
     try (FileOutputStream out = new FileOutputStream(name + (reverse ? "-right.png" : "-left.png"))) {
@@ -150,6 +166,11 @@ public class PanelRenderTest {
   void checkBounds(View v, int x, int y, int width, int height) {
     if (v.getVisibility() != View.VISIBLE) return;
     if (v.isClickable()) {
+      if (y < 470 && y + v.getHeight() > 352) {
+        int margin = 132 - a.getWindow().getDecorView().getPaddingLeft();
+        Assert.assertTrue("Touch target in camera area " + v,
+            x >= margin && x + v.getWidth() <= width - margin);
+      }
       Assert.assertTrue("Unsafe touch bounds " + v, x >= 0 && y >= 0
           && x + v.getWidth() <= width && y + v.getHeight() <= height);
     }
@@ -254,7 +275,7 @@ public class PanelRenderTest {
     a.status = new JSONObject(Files.readString(Paths.get("fixture.json")));
     a.show("Home", false);
     render("empty");
-    Assert.assertTrue(find(a.workspace, "Choose file").performClick());
+    Assert.assertTrue(find(a.actionRow, "Choose file").performClick());
     Assert.assertEquals("Files", a.page);
     a.show("Home", false);
     String file = "Drive_gear_20T.gcode";
@@ -271,12 +292,12 @@ public class PanelRenderTest {
     Assert.assertNotSame(thumbnail, a.plateArt);
     Assert.assertEquals(Color.TRANSPARENT, a.plateArt.getPixel(0, 0));
     render("idle");
-    Assert.assertTrue(find(a.workspace, "Review print").performClick());
+    Assert.assertTrue(find(a.actionRow, "Review print").performClick());
     Assert.assertNotNull(find(a.activeDialog.getWindow().getDecorView(), "Start print"));
     Assert.assertFalse(a.commandBusy);
     a.dismissSheet();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
-    Assert.assertTrue(find(a.workspace, "Filament").performClick());
+    Assert.assertTrue(find(a.actionRow, "Filament").performClick());
     Assert.assertNotNull(find(a.workspace, "Load filament"));
     Assert.assertNotNull(find(a.workspace, "Unload filament"));
     Assert.assertFalse(a.filamentOperation);
@@ -309,7 +330,7 @@ public class PanelRenderTest {
       a.show("Home", false);
       render(state);
       if (state.equals("paused")) {
-        Assert.assertTrue(find(a.workspace, "Filament").performClick());
+        Assert.assertTrue(find(a.actionRow, "Filament").performClick());
         Assert.assertEquals(240, a.filamentTemperature);
         Assert.assertFalse(a.filamentOperation);
         Assert.assertNotNull(find(a.workspace, "Resume print"));
@@ -381,9 +402,19 @@ public class PanelRenderTest {
           .setInsets(WindowInsets.Type.systemBars(), Insets.of(238 - right, 0, right, 48)).build();
       a.getWindow().getDecorView().dispatchApplyWindowInsets(insets);
       WindowManager.LayoutParams params = a.activeDialog.getWindow().getAttributes();
-      Assert.assertEquals(right + a.p.dp(MainActivity.STATUS_WIDTH + MainActivity.GUTTER), params.x);
+      Assert.assertEquals(132 + a.p.dp(MainActivity.STATUS_WIDTH + MainActivity.GUTTER), params.x);
       Assert.assertTrue(params.x + params.width <= a.getWindowManager().getCurrentWindowMetrics()
           .getBounds().width() - (238 - right));
+    }
+    View decor = a.getWindow().getDecorView();
+    int bottom = a.getWindowManager().getCurrentWindowMetrics().getBounds().height();
+    for (Rect bounds : new Rect[] {null, new Rect(0, bottom - 142, 132, bottom - 10)}) {
+      decor.dispatchApplyWindowInsets(new WindowInsets.Builder()
+          .setDisplayCutout(new DisplayCutout(Insets.of(132, 0, 0, 0), bounds, null, null, null))
+          .setInsets(WindowInsets.Type.displayCutout(), Insets.of(132, 0, 0, 0))
+          .build());
+      Assert.assertEquals("Camera " + bounds + " at height " + bottom, 132, decor.getPaddingLeft());
+      Assert.assertEquals(132, decor.getPaddingRight());
     }
     testWheel();
   }

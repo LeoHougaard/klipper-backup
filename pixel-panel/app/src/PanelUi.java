@@ -10,8 +10,8 @@ import android.widget.*;
 
 /** Small native component system for the landscape printer console. */
 final class PanelUi {
-  // White is the action color. Reserve chromatic ink for machine state.
-  static final int BG = 0xff070809,
+  // Mint marks primary actions and selection. The black edge blends into the camera cutout.
+  static final int BG = 0xff000000,
       SURFACE = 0xff121417,
       RAISED = 0xff202327,
       EDGE = 0xff303338,
@@ -127,6 +127,14 @@ final class PanelUi {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
     lp.setMargins(dp(inset), space / 2, dp(inset), space - space / 2);
     parent.addView(line, lp);
+  }
+
+  void verticalRule(LinearLayout row, int gutter) {
+    View line = new View(context);
+    line.setBackgroundColor(EDGE);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(1, -1);
+    lp.setMargins(dp(gutter), dp(10), dp(gutter), dp(10));
+    row.addView(line, lp);
   }
 
   void rule(LinearLayout parent) {

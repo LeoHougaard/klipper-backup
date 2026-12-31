@@ -1,5 +1,17 @@
 # Pixel panel verification
 
+## Symmetric landscape layout, 2026-12-31
+
+The Android 15 desktop run produced 61 images. All 18 pairs using simulated
+Pixel 10 dimensions were byte-identical with the camera on either side.
+Navigation and E-stop retained the same bounds across these screens. Touch
+targets cleared the camera area, and a low or unreported camera rectangle
+kept the full side inset at the bottom. The mock inset for missing bounds
+explicitly supplies the camera clearance independently of the rectangle.
+
+The APK built locally. The updated device workflow passed a Python syntax
+check only. No phone or printer was used for this revision.
+
 ## Home layout and navigation, 2026-12-31
 
 The native desktop test rendered 61 images using the synthetic Android 15
