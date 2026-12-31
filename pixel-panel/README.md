@@ -187,7 +187,8 @@ insets and service startup still need a device test.
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat | Select-Object -First 1
-& $gradle.FullName -p pixel-panel/tests/desktop --project-cache-dir pixel-panel/.build/gradle --max-workers=2 render
+$cache = Join-Path $PWD 'pixel-panel\.build\gradle'
+& $gradle.FullName -p pixel-panel/tests/desktop --project-cache-dir $cache --max-workers=2 render
 ```
 
 On this Windows machine, Android SDK API 37, build-tools 36.0.0 and Android
