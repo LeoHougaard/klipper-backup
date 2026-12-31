@@ -189,7 +189,15 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat | Select-Object -First 1
 $cache = Join-Path $PWD 'pixel-panel\.build\gradle'
 & $gradle.FullName -p pixel-panel/tests/desktop --project-cache-dir $cache --max-workers=2 render
+python pixel-panel/tests/desktop/build_demo.py
 ```
+
+Open `pixel-panel/.build/Voron-panel.html` directly in a desktop browser.
+The file embeds the rendered screens and works offline. Try **Review print**
+→ **Start print** → **Pause** → **Filament**, or turn on **Show click targets**.
+The demo simulates actions and dialogs locally. It uses a sample model for
+the camera and never contacts the printer. Regenerate it after rendering
+new screens and check the click areas after layout changes.
 
 On this Windows machine, Android SDK API 37, build-tools 36.0.0 and Android
 Studio's JBR are already installed:

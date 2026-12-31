@@ -1,0 +1,1281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Voron 0.2r1 · Interactive panel</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--foreground, #edf0f4);
+        font: 14px var(--font-sans, system-ui);
+      }
+      html.local {
+        background: #101214;
+        color-scheme: dark;
+        padding: 3% 2%;
+      }
+      main {
+        max-width: 1480px;
+        margin: auto;
+      }
+      header,
+      footer,
+      label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header {
+        margin-bottom: 13px;
+      }
+      header strong {
+        font-size: 15px;
+        margin-right: auto;
+      }
+      header span,
+      footer {
+        color: var(--muted-foreground, #afb7c1);
+        font-size: 13px;
+      }
+      header button,
+      select {
+        font: inherit;
+        color: inherit;
+        background: var(--secondary, #22262a);
+        border: 1px solid var(--border, #363a40);
+        border-radius: 8px;
+        padding: 7px 11px;
+      }
+      button,
+      select,
+      label {
+        cursor: pointer;
+      }
+      input {
+        accent-color: #7ee6be;
+      }
+      footer {
+        margin-top: 11px;
+        justify-content: space-between;
+      }
+      footer label {
+        gap: 5px;
+      }
+      #phone {
+        position: relative;
+        aspect-ratio: 924/412;
+        overflow: hidden;
+        background: #000;
+        border-radius: 5.7% / 12.8%;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      #screen {
+        width: 924px;
+        height: 412px;
+        transform-origin: top left;
+        position: absolute;
+        overflow: hidden;
+        color: #f3f5f7;
+        font:
+          500 15px Roboto,
+          Arial,
+          sans-serif;
+        --accent: #7ee6be;
+        --gray: #202327;
+        --dark: #121417;
+        --muted: #b8bfc8;
+      }
+      #screen * {
+        box-sizing: border-box;
+      }
+      #panel {
+        transform: scale(0.94);
+        transform-origin: top center;
+        position: absolute;
+        left: 67px;
+        width: 790px;
+        height: 412px;
+      }
+      #screen button,
+      #screen input {
+        font: inherit;
+        color: inherit;
+        border: none;
+        margin: 0;
+      }
+      #screen button:focus-visible,
+      #screen input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -3px;
+      }
+      #screen button:active {
+        filter: brightness(1.28);
+      }
+      #screen img {
+        position: absolute;
+        width: 790px;
+        height: 412px;
+        pointer-events: none;
+        max-width: none;
+      }
+      #gesture {
+        position: absolute;
+        bottom: 9px;
+        left: 408px;
+        width: 108px;
+        height: 4px;
+        background: #bbb;
+        border-radius: 3px;
+      }
+      #deck,
+      #nav,
+      #rail,
+      .page {
+        position: absolute;
+        overflow: hidden;
+      }
+      #deck {
+        left: 86px;
+        top: 8px;
+        width: 540px;
+        height: 396px;
+      }
+      .page {
+        inset: 0;
+        background: #000;
+      }
+      #nav {
+        left: 8px;
+        top: 8px;
+        width: 70px;
+        height: 396px;
+        background: var(--dark);
+        border-radius: 12px;
+      }
+      .feed {
+        position: absolute;
+        display: grid;
+        grid-template-rows: 26px 52px 52px 1fr 1fr;
+        gap: 3px;
+        background: #000;
+      }
+      .feed strong {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 1px;
+        align-self: center;
+      }
+      #screen .feed .value {
+        border-bottom: 1px solid #22262a;
+        border-radius: 0;
+      }
+      .feed .face:last-child {
+        margin-top: 5px;
+      }
+      .feed[hidden] {
+        display: none;
+      }
+      #marker {
+        transform: translateY(25.6px);
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 2px;
+        height: 28px;
+        background: var(--accent);
+        transition: transform 260ms cubic-bezier(0.32, 0, 0.22, 1);
+      }
+      #rail {
+        left: 634px;
+        top: 8px;
+        width: 148px;
+        height: 396px;
+      }
+      .hot,
+      .box {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 12px;
+        background: transparent;
+        padding: 0;
+        white-space: nowrap;
+      }
+      .box {
+        pointer-events: none;
+      }
+      #screen .hot:hover,
+      #screen.mark .hot {
+        box-shadow: inset 0 0 0 1.5px #7ee6beaa;
+        background-image: linear-gradient(#7ee6be15, #7ee6be15);
+      }
+      #screen .hot:active {
+        box-shadow: inset 0 0 0 80px #ffffff22;
+      }
+      #screen .face {
+        background: var(--gray);
+        border: 1px solid #33373d;
+      }
+      #screen .chosen {
+        background: #32363c;
+        border: 1px solid #aeb6c0;
+        color: var(--accent);
+      }
+      #screen .primary {
+        background: var(--accent);
+        color: #061912;
+      }
+      #screen .danger {
+        background: #361316;
+        color: #ff9c99;
+        border: 1px solid #cb5555;
+      }
+      #screen .face:hover {
+        filter: brightness(1.22);
+      }
+      #screen .value {
+        background: #000;
+        font-size: 14px;
+        border-radius: 5px;
+      }
+      #screen .value:hover {
+        background: #14231f;
+      }
+      #screen .reading {
+        background: var(--dark);
+        border-radius: 0;
+        justify-content: flex-start;
+        gap: 6px;
+        font-size: 23px;
+        font-weight: 600;
+      }
+      #screen small {
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 400;
+      }
+      #shade {
+        position: absolute;
+        inset: 0;
+        background: #000a;
+        display: grid;
+        place-items: center;
+        z-index: 5;
+      }
+      #shade[hidden] {
+        display: none;
+      }
+      #sheet {
+        border-radius: 23px;
+        padding: 18px;
+        background: var(--dark);
+        width: 398px;
+        max-height: 384px;
+        overflow: auto;
+        display: grid;
+        gap: 12px;
+        box-shadow: 0 10px 60px #0009;
+      }
+      #sheet h2 {
+        font-size: 21px;
+        letter-spacing: -0.5px;
+        margin: 0;
+        flex: 1;
+      }
+      #sheet p {
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.42;
+        margin: 0;
+        white-space: pre-line;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #sheet button,
+      #sheet input {
+        min-height: 46px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: var(--gray);
+        flex: 1;
+        min-width: 0;
+      }
+      #sheet button:hover {
+        filter: brightness(1.24);
+      }
+      #sheet input {
+        background: #080a0c;
+        user-select: text;
+        font-size: 21px;
+        text-align: center;
+        width: 110px;
+        flex: 2;
+      }
+      #sheet .close {
+        flex: none;
+      }
+      #sheet output {
+        color: var(--accent);
+        min-width: 84px;
+        text-align: center;
+        font-size: 16px;
+      }
+      #sheet b {
+        min-width: 93px;
+      }
+      #toast {
+        position: absolute;
+        bottom: 82px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #20272b;
+        color: #f4f6f7;
+        border: 1px solid #4b5259;
+        padding: 11px 17px;
+        border-radius: 12px;
+        pointer-events: none;
+        z-index: 4;
+        white-space: nowrap;
+        box-shadow: 0 6px 18px #0007;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #marker {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>Voron 0.2r1 <span>· Offline demo</span></strong>
+        <label
+          >Print state
+          <select id="scene">
+            <option value="idle">Ready</option>
+            <option value="printing">Printing</option>
+            <option value="paused">Paused</option>
+            <option value="complete">Complete</option>
+          </select></label
+        >
+        <button id="reset">Reset</button>
+      </header>
+      <div id="phone">
+        <div id="screen">
+          <div id="panel">
+            <div id="nav"><div id="marker"></div></div>
+            <div id="deck"></div>
+            <div id="rail"></div>
+          </div>
+          <div id="gesture"></div>
+          <div id="toast" role="status" hidden></div>
+          <div id="shade" hidden>
+            <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="title"></section>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <span id="hint">Try Review print → Start print → Pause → Filament.</span
+        ><label><input type="checkbox" id="targets" />Show click targets</label>
+      </footer>
+    </main>
+    <div id="art" hidden>
+      <img id="img-idle" src="../../.build/desktop/idle.png" alt="" />
+      <img id="img-Prepare" src="../../.build/desktop/Prepare.png" alt="" />
+      <img id="img-filament" src="../../.build/desktop/filament.png" alt="" />
+      <img id="img-Files" src="../../.build/desktop/Files.png" alt="" />
+      <img id="img-Camera" src="../../.build/desktop/Camera.png" alt="" />
+      <img id="img-More" src="../../.build/desktop/More.png" alt="" />
+      <img id="img-Connection" src="../../.build/desktop/Connection.png" alt="" />
+      <img id="img-printing" src="../../.build/desktop/printing.png" alt="" />
+      <img id="img-paused" src="../../.build/desktop/paused.png" alt="" />
+      <img id="img-complete" src="../../.build/desktop/complete.png" alt="" />
+      <img id="img-paused-filament" src="../../.build/desktop/paused-filament.png" alt="" />
+      <img id="img-heating" src="../../.build/desktop/heating.png" alt="" />
+      <img id="img-calibration" src="../../.build/desktop/calibration.png" alt="" />
+      <img id="img-paper" src="../../.build/desktop/paper.png" alt="" />
+    </div>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      if (location.protocol === 'file:') document.documentElement.classList.add('local');
+      const screenUI = $('screen'),
+        deck = $('deck'),
+        nav = $('nav'),
+        rail = $('rail'),
+        sheet = $('sheet');
+      new ResizeObserver(
+        () => (screenUI.style.transform = 'scale(' + $('phone').clientWidth / 924 + ')'),
+      ).observe($('phone'));
+      const tabs = ['Home', 'Prepare', 'Files', 'Camera', 'More'];
+      const categories = { Filament: 1, Connection: 4, Calibration: 4, Paper: 4 };
+      const tabOf = (name) => categories[name] ?? tabs.indexOf(name);
+      const active = () => ['printing', 'paused'].includes(s.job);
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      let s, current, timer, heatTimer, lastFocus;
+      function el(parent, tag, cls, text) {
+        const node = document.createElement(tag);
+        node.className = cls;
+        if (text != null) node.textContent = text;
+        parent.append(node);
+        return node;
+      }
+      // Coordinates are in the desktop renderer's 790 x 412 dp space.
+      function place(node, x, y, w, h) {
+        if (!w) return node; // In the feed column, CSS grid supplies the bounds.
+        const origin = node.parentNode.dataset.x;
+        Object.assign(node.style, {
+          left: x - Number(origin) + 'px',
+          top: y - 8 + 'px',
+          width: w + 'px',
+          height: h + 'px',
+        });
+        return node;
+      }
+      nav.dataset.x = 8;
+      rail.dataset.x = 634;
+      function art(parent, key) {
+        const im = $('img-' + key).cloneNode();
+        im.removeAttribute('id');
+        parent.prepend(im);
+        place(im, 0, 0, 790, 412);
+        return im;
+      }
+      function box(parent, x, y, w, h, text, cls = '') {
+        return place(el(parent, 'div', 'box ' + cls, text), x, y, w, h);
+      }
+      function hot(parent, x, y, w, h, label, fn, cls = '') {
+        const b = place(el(parent, 'button', 'hot ' + cls, cls ? label : ''), x, y, w, h);
+        b.setAttribute('aria-label', label);
+        b.title = label;
+        b.onclick = fn;
+        return b;
+      }
+      function toast(text) {
+        clearTimeout(timer);
+        $('toast').textContent = text;
+        $('toast').hidden = false;
+        timer = setTimeout(() => ($('toast').hidden = true), 2100);
+      }
+      function close() {
+        $('shade').hidden = true;
+        sheet.replaceChildren();
+        if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
+        lastFocus = null;
+      }
+      function row() {
+        return el(sheet, 'div', 'row');
+      }
+      function button(parent, label, fn, cls = '') {
+        const b = el(parent, 'button', cls, label);
+        b.onclick = fn;
+        return b;
+      }
+      function dialog(title, description) {
+        if ($('shade').hidden) lastFocus = document.activeElement;
+        $('toast').hidden = true;
+        $('shade').hidden = false;
+        sheet.replaceChildren();
+        const heading = row();
+        el(heading, 'h2', '', title).id = 'title';
+        button(heading, 'Close', close, 'close').focus({ preventScroll: true });
+        if (description) el(sheet, 'p', '', description);
+      }
+      function confirmAction(title, desc, label, fn, style = 'primary') {
+        dialog(title, desc);
+        button(
+          sheet,
+          label,
+          () => {
+            close();
+            fn();
+          },
+          style,
+        );
+      }
+      function edit(title, key, min, max, step = 1, done = refresh) {
+        dialog(title);
+        const r = row();
+        const change = (d) => (input.value = clamp(+(Number(input.value) + d).toFixed(3), min, max));
+        button(r, '−', () => change(-step));
+        const input = el(r, 'input', '');
+        input.type = 'number';
+        input.step = 'any';
+        input.min = min;
+        input.max = max;
+        input.value = s[key];
+        input.required = true;
+        input.setAttribute('aria-label', title);
+        button(r, '+', () => change(step));
+        const apply = button(
+          sheet,
+          'Apply',
+          () => {
+            if (!input.reportValidity()) return;
+            s[key] = +input.value;
+            close();
+            done();
+          },
+          'primary',
+        );
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') apply.click();
+        };
+        input.focus();
+        input.select();
+      }
+      function reset(job = 'idle') {
+        clearTimeout(heatTimer);
+        s = {
+          job,
+          nozzle: 0,
+          bed: 0,
+          material: 200,
+          x: 60,
+          y: 60,
+          z: 5,
+          xy: 10,
+          dz: 0.1,
+          xySpeed: 20,
+          zSpeed: 5,
+          distance: 5,
+          feedSpeed: 3,
+          fan: 35,
+          speed: 100,
+          flow: 100,
+          offset: -0.025,
+          level: 5,
+          step: 0.025,
+          height: 0.125,
+        };
+        if (active()) Object.assign(s, { nozzle: 240, bed: 100, material: 240 });
+        show('Home');
+      }
+      $('reset').onclick = () => reset();
+      $('scene').onchange = (e) => reset(e.target.value);
+      $('targets').onchange = (e) => screenUI.classList.toggle('mark', e.target.checked);
+      $('shade').onclick = (e) => {
+        if (e.target === $('shade')) close();
+      };
+      document.addEventListener('keydown', (e) => {
+        if (!$('shade').hidden) {
+          if (e.key === 'Escape') close();
+          if (e.key === 'Tab') {
+            const items = sheet.querySelectorAll('button,input');
+            const first = items[0],
+              last = items[items.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+          return;
+        }
+        if (e.target.matches('select,input')) return;
+        if (e.key === 'Escape') show(tabs[tabOf(current)]);
+        if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+          e.preventDefault();
+          show(tabs[clamp(tabOf(current) + (e.key === 'ArrowDown' ? 1 : -1), 0, 4)]);
+        }
+      });
+      tabs.forEach((tab, i) => hot(nav, 8, 8 + 79.2 * i, 70, 79.2, tab, () => show(tab)));
+      function refresh() {
+        show(current);
+      }
+      function show(next) {
+        close();
+        $('toast').hidden = true;
+        deck.getAnimations({ subtree: true }).forEach((a) => a.finish());
+        const old = deck.lastElementChild,
+          before = tabOf(current),
+          after = tabOf(next);
+        const priorFeed = old?.querySelector('.feed');
+        if (priorFeed) priorFeed.style.visibility = '';
+        const changed = old && current !== next;
+        current = next;
+        $('scene').value = s.job;
+        const key =
+          {
+            Home: s.job,
+            Filament: s.job === 'paused' ? 'paused-filament' : 'filament',
+            Calibration: 'calibration',
+            Paper: 'paper',
+          }[next] || next;
+        nav.querySelector('img')?.remove();
+        art(nav, after === 0 ? 'idle' : tabs[after]).style.clipPath = 'inset(0 0 0 10px)';
+        $('marker').style.transform = 'translateY(' + (25.6 + 79.2 * after) + 'px)';
+        nav
+          .querySelectorAll('button')
+          .forEach((b, i) => b.setAttribute('aria-current', after === i ? 'page' : 'false'));
+        drawRail();
+        deck.replaceChildren();
+        const page = el(deck, 'div', 'page');
+        page.dataset.x = 86;
+        art(page, key);
+        const paint = {
+          Home: home,
+          Prepare: move,
+          Filament: filament,
+          Files: files,
+          Camera: camera,
+          More: more,
+          Connection: connection,
+          Calibration: calibration,
+          Paper: paper,
+        };
+        paint[next](page);
+        $('hint').textContent = {
+          Home: active()
+            ? 'Try Tune print, or pause to change filament.'
+            : 'Try Review print → Start print → Pause → Filament.',
+          Prepare: 'Click the arrows to move. Click a value to edit it.',
+          Filament: 'Pick a material, then try Load filament.',
+          Files: 'Search for the gear or click its name to review it.',
+          Camera: 'The camera uses a simulated view. No device access.',
+          More: 'Try Maintenance → Bed calibration.',
+          Connection: 'Network and sharing actions are simulated locally.',
+          Calibration: 'Try a mesh size, then open the heightmap.',
+          Paper: 'Sample rear contact. Adjust the height or abort.',
+        }[next];
+        if (!changed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        old.inert = true;
+        deck.prepend(old);
+        const vertical = before !== after;
+        if (!vertical && after === 1) {
+          // The Android Prepare pages share a single feed column.
+          const outgoing = old.querySelector('.feed'),
+            incoming = page.querySelector('.feed');
+          const timing = { duration: 260, easing: 'cubic-bezier(.32,0,.22,1)' };
+          const rect = (group) => ({
+            left: group.style.left,
+            top: group.style.top,
+            width: group.style.width,
+            height: group.style.height,
+          });
+          const travel = next === 'Filament' ? -117 : 117;
+          outgoing.hidden = true;
+          const shared = incoming.cloneNode(true);
+          shared.inert = true;
+          shared.style.pointerEvents = 'none';
+          deck.insertBefore(shared, page);
+          shared.style.zIndex = 2;
+          incoming.style.visibility = 'hidden';
+          shared.animate([rect(outgoing), rect(incoming)], timing);
+          const attr = (x, opacity, offset) => ({ transform: 'translateX(' + x + 'px)', opacity, offset });
+          old.animate(
+            [attr(0, 1, 0), attr(0.11 * travel, 1, 0.11), attr(0.47 * travel, 0, 0.47), attr(travel, 0, 1)],
+            timing,
+          );
+          const entry = page.animate(
+            [
+              attr(-travel, 0, 0),
+              attr(-0.62 * travel, 0, 0.38),
+              attr(-0.28 * travel, 1, 0.72),
+              attr(0, 1, 1),
+            ],
+            timing,
+          );
+          entry.onfinish = () => {
+            incoming.style.visibility = '';
+            shared.remove();
+            old.remove();
+          };
+          return;
+        }
+        const distance = vertical ? Math.sign(after - before) * 404 : tabs.includes(next) ? -548 : 548;
+        const shift = (d) => (vertical ? 'translateY(' : 'translateX(') + d + 'px)';
+        const timing = { duration: 260, easing: 'cubic-bezier(.32,0,.22,1)' };
+        const exit = old.animate([{ transform: shift(0) }, { transform: shift(-distance) }], timing);
+        page.animate([{ transform: shift(distance) }, { transform: shift(0) }], timing);
+        exit.onfinish = () => old.remove();
+      }
+      function drawRail() {
+        rail.replaceChildren();
+        art(rail, current === 'Paper' ? 'paper' : active() ? s.job : s.heating ? 'heating' : s.job);
+        hot(rail, 634, 8, 148, 79, 'Connection details', () => show('Connection'));
+        for (const [key, y, ambient, max] of [
+          ['nozzle', 88, 22, 300],
+          ['bed', 172, 23, 120],
+        ]) {
+          const target = s[key],
+            actual = target || ambient;
+          if (!s.heating) {
+            const value = box(rail, 643, y + 34, 126, 36, actual + '°', 'reading');
+            el(value, 'small', '', '/ ' + (target ? target + '°' : 'off'));
+          }
+          hot(rail, 634, y, 148, 84, key === 'bed' ? 'Bed temperature' : 'Nozzle temperature', () =>
+            edit(key === 'bed' ? 'Bed target (°C)' : 'Nozzle target (°C)', key, 0, max, 5),
+          );
+        }
+        hot(
+          rail,
+          634,
+          256,
+          148,
+          80,
+          active() ? 'Tune print' : 'Level',
+          active()
+            ? tune
+            : () =>
+                confirmAction(
+                  'Refresh heightmap?',
+                  'Preview a simulated bed mesh.',
+                  'Refresh heightmap',
+                  mesh,
+                ),
+        );
+        hot(rail, 634, 344, 148, 60, 'Emergency stop', () => {
+          reset();
+          dialog(
+            'Emergency stop',
+            'Simulated shutdown. The demo has cleared the print and heater targets. No command was sent.',
+          );
+          button(sheet, 'Restart demo', () => reset(), 'primary');
+        });
+      }
+      function review() {
+        dialog('Drive gear 20T', 'ABS  ·  1h 3m  ·  168 layers');
+        if (active()) {
+          el(sheet, 'p', '', '27% complete  ·  Layer 45 of 168');
+          button(sheet, 'Tune print', tune, 'primary');
+          button(sheet, 'View print', () => show('Home'));
+        } else button(sheet, 'Start print', () => reset('printing'), 'primary');
+      }
+      function heat(n, b, message) {
+        clearTimeout(heatTimer);
+        s.nozzle = n;
+        s.bed = b;
+        s.heating = n === 240 && b === 100 && !active();
+        refresh();
+        if (!n && !b) {
+          toast('Heaters off');
+          return;
+        }
+        toast('Heating to ' + n + '°' + (b ? ' / ' + b + '°' : '') + '…');
+        heatTimer = setTimeout(() => {
+          s.heating = false;
+          drawRail();
+          toast(message || 'Target reached');
+        }, 1200);
+      }
+      function preheat() {
+        dialog('Temperature presets', 'Set the nozzle and bed together.');
+        for (const [label, n, b] of [
+          ['PLA · 200° / 60°', 200, 60],
+          ['ABS · 240° / 100°', 240, 100],
+          ['Turn heaters off', 0, 0],
+        ])
+          button(sheet, label, () => {
+            if (n) s.material = n;
+            heat(n, b);
+          });
+      }
+      function tune() {
+        dialog('Tune this print');
+        for (const [label, key, step, min, max, unit] of [
+          ['Z offset', 'offset', 0.025, -1, 1, ' mm'],
+          ['Speed', 'speed', 10, 10, 200, '%'],
+          ['Flow', 'flow', 5, 10, 200, '%'],
+          ['Part fan', 'fan', 10, 0, 100, '%'],
+        ]) {
+          const r = row();
+          el(r, 'b', '', label);
+          const adjust = (delta) => {
+            s[key] = clamp(+(s[key] + delta).toFixed(3), min, max);
+            value.textContent = s[key] + unit;
+            if (key === 'speed' && $('speed')) $('speed').textContent = 'Speed ' + s.speed + '%';
+          };
+          button(r, '−', () => adjust(-step)).setAttribute('aria-label', 'Decrease ' + label);
+          const value = el(r, 'output', '', s[key] + unit);
+          button(r, '+', () => adjust(step)).setAttribute('aria-label', 'Increase ' + label);
+        }
+      }
+      function resume() {
+        s.job = 'printing';
+        show('Home');
+      }
+      function home(p) {
+        hot(p, 86, 8, 540, 328, 'Print details', review);
+        if (!active()) {
+          hot(p, 86, 344, 175, 60, s.job === 'complete' ? 'Print again' : 'Review print', review);
+          hot(p, 451, 344, 175, 60, 'Preheat', preheat);
+        } else {
+          if (s.job === 'printing') {
+            hot(p, 86, 344, 175, 60, 'Pause', () => {
+              s.job = 'paused';
+              refresh();
+            });
+            hot(
+              p,
+              269,
+              344,
+              174,
+              60,
+              'Speed ' + s.speed + '%',
+              () => edit('Print speed (%)', 'speed', 10, 200, 10),
+              'face',
+            ).id = 'speed';
+          } else hot(p, 86, 344, 175, 60, 'Resume', resume);
+          hot(p, 451, 344, 175, 60, 'Cancel print', () =>
+            confirmAction('Cancel print?', 'Drive gear 20T', 'Cancel print', () => reset(), 'danger'),
+          );
+        }
+        if (s.job !== 'printing') hot(p, 269, 344, 174, 60, 'Filament', () => show('Filament'));
+      }
+      function manual(fn) {
+        if (s.job === 'printing') return toast('Pause the print first');
+        fn();
+      }
+      function move(p) {
+        const jog = (key, d) =>
+          manual(() => {
+            s[key] = clamp(+(s[key] + d).toFixed(3), 0, 120);
+            refresh();
+          });
+        for (const [key, x, w] of [
+          ['x', 86, 113],
+          ['y', 200, 112],
+          ['z', 321, 149],
+        ]) {
+          hot(
+            p,
+            x,
+            8,
+            w,
+            48,
+            key.toUpperCase() + ' ' + s[key].toFixed(key === 'z' ? 2 : 1) + '  ✎',
+            () =>
+              manual(() =>
+                edit(key.toUpperCase() + ' position (mm)', key, 0, 120, key === 'z' ? s.dz : s.xy),
+              ),
+            'value',
+          );
+        }
+        for (const [x, y, w, h, k, d] of [
+          [147, 59, 104, 69, 'y', 1],
+          [147, 216, 104, 69, 'y', -1],
+          [86, 120, 69, 104, 'x', -1],
+          [243, 120, 69, 104, 'x', 1],
+          [321, 59, 149, 86, 'z', 1],
+          [321, 199, 149, 86, 'z', -1],
+        ]) {
+          hot(p, x, y, w, h, k.toUpperCase() + (d > 0 ? ' +' : ' −'), () =>
+            jog(k, d * (k === 'z' ? s.dz : s.xy)),
+          );
+        }
+        hot(p, 156, 129, 86, 86, 'Home axes', () =>
+          manual(() =>
+            confirmAction('Home axes?', 'Simulate homing X, Y and Z.', 'Home all', () => {
+              s.x = s.y = s.z = 0;
+              refresh();
+              toast('Axes homed');
+            }),
+          ),
+        ).style.borderRadius = '50%';
+        for (const [key, label, x, y, w, unit] of [
+          ['xy', 'XY distance', 86, 289, 112, 'mm'],
+          ['xySpeed', 'XY speed', 200, 289, 112, 'mm/s'],
+          ['dz', 'Z distance', 321, 148, 149, 'mm'],
+          ['zSpeed', 'Z speed', 321, 289, 149, 'mm/s'],
+        ]) {
+          hot(
+            p,
+            x,
+            y,
+            w,
+            47,
+            s[key] + ' ' + unit + '  ✎',
+            () => edit(label + ' (' + unit + ')', key, 0.001, 120, key === 'dz' ? 0.1 : 1),
+            'value',
+          );
+        }
+        feed(p, false);
+        hot(p, 86, 344, 175, 60, 'Filament', () => show('Filament'));
+        hot(p, 269, 344, 174, 60, 'Release motors', () =>
+          active()
+            ? toast('Available when idle')
+            : confirmAction(
+                'Release motors?',
+                'This will simulate releasing the axes.',
+                'Release motors',
+                () => toast('Motors released'),
+              ),
+        );
+        hot(p, 451, 344, 175, 60, 'Part fan', () => edit('Part fan (%)', 'fan', 0, 100, 10));
+      }
+      function feed(p, wide) {
+        const x = wide ? 360 : 477,
+          w = 626 - x,
+          top = wide ? 62 : 8;
+        box(p, x - 1, top, w + 1, 336 - top, '').style.cssText += ';background:black;border-radius:0';
+        const group = place(el(p, 'div', 'feed'), x, top, w, 336 - top);
+        el(group, 'strong', '', 'MANUAL FEED');
+        for (const [key, label, unit] of [
+          ['distance', 'Distance', 'mm'],
+          ['feedSpeed', 'Speed', 'mm/s'],
+        ]) {
+          const b = hot(
+            group,
+            0,
+            0,
+            0,
+            0,
+            '',
+            () => edit('Feed ' + label.toLowerCase() + ' (' + unit + ')', key, 0.1, 100, 1),
+            'value',
+          );
+          b.style.cssText = 'position:relative;justify-content:space-between';
+          el(b, 'small', '', label);
+          el(b, 'span', '', s[key] + ' ' + unit + '  ✎');
+          b.setAttribute('aria-label', label);
+          b.title = label;
+        }
+        for (const dir of ['Retract', 'Feed']) {
+          const label = dir + ' ' + s.distance + ' mm';
+          hot(
+            group,
+            0,
+            0,
+            0,
+            0,
+            (dir === 'Feed' ? '↓ ' : '↑ ') + label,
+            () =>
+              manual(() => {
+                if (s.nozzle < 170)
+                  confirmAction(
+                    'Heat the nozzle?',
+                    label + ' after heating to ' + s.material + '°.',
+                    'Heat and ' + dir.toLowerCase(),
+                    () => heat(s.material, s.bed, label + ' · done'),
+                  );
+                else if (s.fast) toast(label + ' · done');
+                else
+                  confirmAction(label + '?', 'Manual feed · ' + s.feedSpeed + ' mm/s', dir, () =>
+                    toast(label + ' · done'),
+                  );
+              }),
+            'face',
+          ).style.cssText = 'position:relative';
+        }
+      }
+      function filament(p) {
+        hot(p, 502, 8, 124, 48, 'Move', () => show('Prepare'));
+        hot(
+          p,
+          238,
+          91,
+          104,
+          46,
+          s.material + '°  ✎',
+          () => edit('Nozzle target (°C)', 'material', 170, 300, 5),
+          'value',
+        ).style.fontSize = '21px';
+        if (s.job === 'paused') hot(p, 94, 146, 250, 48, 'Resume print', resume);
+        for (const [n, y] of [
+          [200, 202],
+          [240, 273],
+        ]) {
+          hot(
+            p,
+            94,
+            y,
+            250,
+            63,
+            n === 200 ? 'PLA 200°' : 'ABS 240°',
+            () => {
+              s.material = n;
+              refresh();
+            },
+            s.material === n ? 'chosen' : 'face',
+          );
+        }
+        feed(p, true);
+        for (const [op, x] of [
+          ['Load', 86],
+          ['Unload', 269],
+        ]) {
+          hot(p, x, 344, 175, 60, op + ' filament', () =>
+            manual(() =>
+              confirmAction(
+                op + ' filament?',
+                'Nozzle target ' + s.material + '°. The demo simulates heating and feeding.',
+                op + ' filament',
+                () => heat(s.material, s.bed, 'Filament ' + op.toLowerCase() + 'ed'),
+              ),
+            ),
+          );
+        }
+        hot(
+          p,
+          451,
+          344,
+          175,
+          60,
+          'Heat to ' + s.material + '°',
+          () => manual(() => heat(s.material, s.bed)),
+          'face',
+        );
+      }
+      function files(p) {
+        const file = hot(p, 86, 56, 540, 77, 'Drive gear 20T', review);
+        const search = place(el(p, 'input', 'face'), 86, 344, 384, 60);
+        search.type = 'search';
+        search.placeholder = 'Find a stored print';
+        search.style.cssText += ';position:absolute;padding:0 14px;border-radius:12px;user-select:text';
+        search.setAttribute('aria-label', 'Find a stored print');
+        search.oninput = () => {
+          const found = 'drive gear 20t abs'.includes(search.value.toLowerCase().trim());
+          file.disabled = !found;
+          file.style.background = found ? '' : '#000';
+          file.textContent = found ? '' : 'No matching prints';
+        };
+        hot(p, 478, 344, 148, 60, 'Refresh', () => {
+          refresh();
+          toast('1 stored print');
+        });
+      }
+      function camera(p) {
+        if (s.cam) {
+          const sample = box(p, 86, 8, 304, 328, '');
+          sample.style.cssText += ';overflow:hidden;background:#121417';
+          const im = $('img-idle').cloneNode();
+          im.removeAttribute('id');
+          sample.append(im);
+          im.style.cssText = 'left:-204px;top:-8px;filter:brightness(' + (s.light ? 1.5 : 0.82) + ')';
+          box(p, 86, 275, 304, 61, 'Simulated camera · sample model', 'reading').style.cssText +=
+            ';font-size:14px;justify-content:center';
+          box(p, 392, 8, 234, 328, '', 'value');
+          box(p, 406, 12, 210, 42, '●  Camera preview').style.color = '#7ee6be';
+          box(p, 406, 60, 210, 42, s.light ? 'Light on' : 'Light off');
+          if (active())
+            hot(
+              p,
+              405,
+              270,
+              210,
+              58,
+              s.job === 'paused' ? 'Resume print' : 'Pause print',
+              () => {
+                s.job = s.job === 'paused' ? 'printing' : 'paused';
+                refresh();
+              },
+              'face',
+            );
+        }
+        hot(
+          p,
+          86,
+          344,
+          266,
+          60,
+          s.cam ? 'Turn camera off' : 'Turn camera on',
+          () => {
+            s.cam = !s.cam;
+            refresh();
+          },
+          s.cam ? 'face' : '',
+        );
+        hot(
+          p,
+          360,
+          344,
+          266,
+          60,
+          'Toggle light',
+          () => {
+            if (!s.cam) return toast('Turn the camera on first');
+            s.light = !s.light;
+            refresh();
+          },
+          s.cam ? 'face' : '',
+        );
+      }
+      function info(title, text) {
+        dialog(title, text);
+        button(sheet, 'Done', close, 'primary');
+      }
+      function more(p) {
+        hot(p, 86, 55, 263, 55, 'Connection', () => show('Connection'));
+        hot(p, 86, 111, 263, 55, 'Startup', () => {
+          dialog('Dedicated printer display', 'Choose how the panel opens in this demo.');
+          button(sheet, 'Restore camera on startup · ' + (s.restore ? 'On' : 'Off'), () => {
+            s.restore = !s.restore;
+            close();
+            toast('Restore camera ' + (s.restore ? 'on' : 'off'));
+          });
+        });
+        hot(
+          p,
+          368,
+          54,
+          250,
+          46,
+          'Fast controls' + (s.fast ? '  ·  On' : ''),
+          () => {
+            s.fast = !s.fast;
+            refresh();
+          },
+          s.fast ? 'chosen' : '',
+        );
+        if (s.cam || s.sharing) {
+          box(p, 566, 184, 56, 35, s.sharing ? 'On' : 'Off', 'value');
+          box(p, 566, 220, 56, 32, s.cam ? 'On' : 'Off', 'value');
+        }
+        hot(p, 86, 344, 266, 60, 'Maintenance', () => {
+          dialog('Printer maintenance');
+          button(sheet, 'Software versions', () =>
+            info(
+              'Software versions',
+              'The connected panel lists the installed versions of Klipper, Moonraker and the display app.',
+            ),
+          );
+          button(
+            sheet,
+            'Bed calibration',
+            () => (active() ? toastAfterClose('Available when idle') : show('Calibration')),
+            'primary',
+          );
+          button(sheet, 'Open updater', () =>
+            info('Updater', 'The connected panel opens the Mainsail update manager.'),
+          );
+        });
+        hot(p, 360, 344, 266, 60, 'Mainsail', () =>
+          info(
+            'Mainsail',
+            'The connected panel opens the printer’s web dashboard. External links are disabled in this demo.',
+          ),
+        );
+      }
+      function toastAfterClose(message) {
+        close();
+        toast(message);
+      }
+      function connection(p) {
+        for (const [x, y, w, label, desc] of [
+          [86, 51, 266, 'Printer address', 'The panel connects to Moonraker over a local network or USB.'],
+          [86, 107, 129, 'Connect', 'The demo uses local sample data.'],
+          [
+            223,
+            107,
+            129,
+            'API key',
+            'The panel can authenticate with Moonraker. This demo never collects keys.',
+          ],
+          [360, 51, 129, 'Join Wi-Fi', 'Opens the Android network picker on a phone.'],
+          [497, 51, 129, 'USB link', 'Connects the panel to the printer host over USB.'],
+          [360, 107, 266, 'Create offline network', 'Creates a local hotspot for nearby devices.'],
+          [360, 185, 266, 'Network details', 'Offline simulation · No network requests.'],
+          [
+            86,
+            344,
+            266,
+            'Set up Orca connection',
+            'The panel can share a local printer address with OrcaSlicer.',
+          ],
+        ])
+          hot(p, x, y, w, y === 344 ? 60 : 48, label, () => info(label, desc));
+        hot(
+          p,
+          360,
+          344,
+          266,
+          60,
+          s.sharing ? 'Stop local sharing' : 'Start local sharing',
+          () => {
+            s.sharing = !s.sharing;
+            refresh();
+            toast(s.sharing ? 'Sharing simulated' : 'Sharing off');
+          },
+          s.sharing ? 'face' : '',
+        );
+      }
+      function mesh() {
+        dialog('Bed heightmap', 'Simulated ' + s.level + ' × ' + s.level + ' mesh · −0.05 to +0.05 mm');
+        const grid = el(sheet, 'div', '');
+        grid.style.cssText =
+          'display:grid;gap:2px;margin:auto;width:208px;aspect-ratio:1;grid-template-columns:repeat(' +
+          s.level +
+          ',1fr)';
+        for (let i = 0; i < s.level * s.level; i++) {
+          const z =
+            Math.sin(((i % s.level) / (s.level - 1)) * 3.14) * 0.05 -
+            (Math.floor(i / s.level) / (s.level - 1)) * 0.05;
+          const cell = el(grid, 'div', '');
+          cell.style.background = 'hsl(' + (166 - 2000 * z) + ' 55% 60%)';
+          cell.title = z.toFixed(3) + ' mm';
+        }
+      }
+      function calibration(p) {
+        [5, 9, 13].forEach((v, i) =>
+          hot(
+            p,
+            408 + i * 73,
+            52,
+            65,
+            48,
+            v + ' × ' + v,
+            () => {
+              s.level = v;
+              refresh();
+            },
+            s.level === v ? 'chosen' : 'face',
+          ),
+        );
+        hot(p, 408, 162, 210, 48, 'View heightmap', mesh);
+        hot(p, 86, 344, 266, 60, 'Start paper calibration', () =>
+          confirmAction(
+            'Paper calibration',
+            'Jump to a sample rear contact after the front contact.',
+            'Try rear contact',
+            () => show('Paper'),
+          ),
+        );
+        hot(p, 360, 344, 266, 60, 'Refresh heightmap', mesh);
+      }
+      function paper(p) {
+        box(p, 274, 86, 111, 45, s.height.toFixed(3) + ' mm', 'value').style.fontSize = '20px';
+        ['Closer', 'Further'].forEach((name, i) =>
+          hot(p, 94 + i * 148, 135, 140, 48, name, () => {
+            s.height += i ? s.step : -s.step;
+            refresh();
+          }),
+        );
+        [0.01, 0.025, 0.1].forEach((step, i) =>
+          hot(
+            p,
+            94 + 99 * i,
+            191,
+            91,
+            48,
+            step + ' mm',
+            () => {
+              s.step = step;
+              refresh();
+            },
+            step === s.step ? 'chosen' : 'face',
+          ),
+        );
+        hot(p, 86, 344, 266, 60, 'Accept contact', () => {
+          show('Calibration');
+          mesh();
+        });
+        hot(p, 360, 344, 266, 60, 'Abort calibration', () => show('Calibration'));
+      }
+      reset();
+    </script>
+  </body>
+</html>
